@@ -44,6 +44,9 @@ static const NSInteger kResizeTimeoutSecs = 5;
 @property (nonatomic, nullable) NSLayoutConstraint *touchpadHeightConstraint;
 #endif
 @property (nonatomic) BOOL isDeckLayoutPending;
+#if !TARGET_OS_VISION
+@property (nonatomic, nullable) VMBrainKeyboardView *brainKeyboardView;
+#endif
 
 @end
 
@@ -87,6 +90,7 @@ static const NSInteger kResizeTimeoutSecs = 5;
     // set up software keyboard, which visionOS replaces with its own keyboard window
     self.inputAccessoryView = [[VMKeyboardAccessoryView alloc] initWithTarget:self];
     self.keyboardView.inputAccessoryView = self.inputAccessoryView;
+    [self installBrainKeyboardIfNeeded];
 #endif
     
     // Set the view to use the default device
@@ -165,12 +169,34 @@ static const NSInteger kResizeTimeoutSecs = 5;
 
 #pragma mark - Input deck
 
+#if !TARGET_OS_VISION
+/// Brain machines replace the system keyboard (which cannot send the dedicated keys)
+/// with the in-app Brain/PC keyboard. Other machines keep the system keyboard and the
+/// accessory row. The delegate may not be set yet at viewDidLoad, so this is also
+/// called from showKeyboard.
+- (void)installBrainKeyboardIfNeeded {
+    if (self.brainKeyboardView || !self.delegate.qemuIsSharpBrainMachine) {
+        return;
+    }
+    self.brainKeyboardView = [[VMBrainKeyboardView alloc] initWithTarget:self];
+    self.keyboardView.customInputView = self.brainKeyboardView;
+    self.keyboardView.inputAccessoryView = nil;
+    if (self.keyboardView.isFirstResponder) {
+        [self.keyboardView reloadInputViews];
+    }
+}
+#endif
+
 /// Whether the accessory row sits between the guest display and the fold.
 ///
 /// The keyboard is dismissed and shown again while the row moves, and the row stays for a
 /// keyboard that is on its way back.
 - (BOOL)isDeckAccessoryShown {
 #if !TARGET_OS_VISION
+    if (self.brainKeyboardView) {
+        // the Brain keyboard carries its own top bar, so no accessory row in the deck
+        return NO;
+    }
     return self.inputDeckHeight > 0 && !self.isTouchpadShown && (self.isKeyboardShown || self.keyboardView.isFirstResponder);
 #else
     return NO;
@@ -281,6 +307,9 @@ static const NSInteger kResizeTimeoutSecs = 5;
 /// The system would put it there itself, but then it belongs to the keyboard, and the guest
 /// display and the toolbar could not lay out around it.
 - (void)updateDeckAccessory {
+    if (self.brainKeyboardView) {
+        return;
+    }
     VMKeyboardAccessoryView *accessory = self.inputAccessoryView;
     BOOL isInDeck = self.inputDeckHeight > 0;
     BOOL isMoving = isInDeck ? accessory.superview != self.view : accessory.superview == self.view;
@@ -374,11 +403,17 @@ static const NSInteger kResizeTimeoutSecs = 5;
 
 - (void)showKeyboard {
     [super showKeyboard];
+#if !TARGET_OS_VISION
+    [self installBrainKeyboardIfNeeded];
+#endif
     [self.keyboardView becomeFirstResponder];
 }
 
 - (void)hideKeyboard {
     [super hideKeyboard];
+#if !TARGET_OS_VISION
+    [self.brainKeyboardView releaseAllKeys];
+#endif
     [self.keyboardView resignFirstResponder];
 }
 

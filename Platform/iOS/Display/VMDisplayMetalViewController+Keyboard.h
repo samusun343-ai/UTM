@@ -25,6 +25,7 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)keyboardPastePressed:(UIButton *)sender;
 - (void)keyboardTouchpadPressed:(UIButton *)sender;
 - (void)touchpadKeyboardPressed:(UIButton *)sender;
+- (void)brainPowerKeyPressed;
 - (void)customKeyTouchDown:(VMKeyboardButton *)sender;
 - (void)customKeyTouchUp:(VMKeyboardButton *)sender;
 

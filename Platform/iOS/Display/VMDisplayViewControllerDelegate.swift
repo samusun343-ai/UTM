@@ -29,6 +29,8 @@ import Foundation
     var qemuDisplayIsDynamicResolution: Bool { get }
     var qemuDisplayIsNativeResolution: Bool { get }
     var qemuHasClipboardSharing: Bool { get }
+    /// SHARP Brain machines get the in-app Brain/PC keyboard instead of the system one.
+    var qemuIsSharpBrainMachine: Bool { get }
     var displayOrigin: CGPoint { get set }
     var displayScale: CGFloat { get set }
     var displayViewSize: CGSize { get set }
@@ -41,4 +43,7 @@ import Foundation
     func serialDidError(_ error: String)
     func requestInputTablet(_ tablet: Bool)
     func displayDidRequestInputDeck(_ deck: VMInputDeck)
+    /// The Brain keyboard's power key: no scan code exists for it, so it is a
+    /// pause/resume request for the whole VM.
+    func displayDidRequestPowerKey()
 }

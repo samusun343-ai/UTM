@@ -23,6 +23,8 @@ NS_ASSUME_NONNULL_BEGIN
 
 @property (nonatomic, weak) IBOutlet id<VMKeyboardViewDelegate> delegate;
 @property (nonatomic, readwrite, strong, nullable) IBOutlet UIView *inputAccessoryView;
+/// When set, shown in place of the system software keyboard (Brain machines).
+@property (nonatomic, readwrite, strong, nullable) UIView *customInputView;
 
 @end
 

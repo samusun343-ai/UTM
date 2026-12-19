@@ -52,6 +52,10 @@
     }
 }
 
+- (void)brainPowerKeyPressed {
+    [self.delegate displayDidRequestPowerKey];
+}
+
 - (void)keyboardTouchpadPressed:(UIButton *)sender {
     [self.delegate displayDidRequestInputDeck:VMInputDeckTouchpad];
 }

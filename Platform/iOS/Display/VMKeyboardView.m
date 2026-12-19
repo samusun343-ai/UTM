@@ -25,6 +25,10 @@
 
 @implementation VMKeyboardView
 
+- (UIView *)inputView {
+    return self.customInputView;
+}
+
 - (UIKeyboardType)keyboardType {
     return UIKeyboardTypeASCIICapable;
 }

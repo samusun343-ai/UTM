@@ -16,6 +16,7 @@
 		1C5910D866A20395225768B9 /* UTMAppleSnapshotBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CBB52BFA0D55FDEC6497878 /* UTMAppleSnapshotBackend.swift */; };
 		29B2D623BB879D2653CA8C53 /* VMSnapshotData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16001E3BC682D8470EFCF312 /* VMSnapshotData.swift */; };
 		2A3EFF2D980175F4D531E0E3 /* VMKeyboardAccessoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB38A22C8D69DB2D2C64107F /* VMKeyboardAccessoryView.swift */; };
+		D69845835BC35CEF58D3869F /* VMBrainKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEED76E0EFB317964C547047 /* VMBrainKeyboardView.swift */; };
 		2C33B3A92566C9B100A954A6 /* VMContextMenuModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C33B3A82566C9B100A954A6 /* VMContextMenuModifier.swift */; };
 		2C33B3AA2566C9B100A954A6 /* VMContextMenuModifier.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C33B3A82566C9B100A954A6 /* VMContextMenuModifier.swift */; };
 		2C6D9E03256EE454003298E6 /* VMDisplayQemuTerminalWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C6D9E02256EE454003298E6 /* VMDisplayQemuTerminalWindowController.swift */; };
@@ -309,6 +310,7 @@
 		8F8F6CA6377BBED5737019BB /* UTMQemuSnapshotBackend.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7335781A3EBC95B7BE01C90 /* UTMQemuSnapshotBackend.swift */; };
 		947DDF020475E2433DDC2A21 /* VMConfigQEMUCommandLineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03AEFABA6F4DF195E96AD2D5 /* VMConfigQEMUCommandLineView.swift */; };
 		9DFF2F0A05DA5A4B5FA35917 /* VMKeyboardAccessoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB38A22C8D69DB2D2C64107F /* VMKeyboardAccessoryView.swift */; };
+		F0226082B03EEE2DA508496D /* VMBrainKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEED76E0EFB317964C547047 /* VMBrainKeyboardView.swift */; };
 		A1C4F00230C1200000CA9501 /* CapsLockRemapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1C4F00130C1200000CA9501 /* CapsLockRemapper.swift */; };
 		A5A9A26C444286951EC315D9 /* VMSnapshotData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 16001E3BC682D8470EFCF312 /* VMSnapshotData.swift */; };
 		AFC3FBE9C92083C52D800437 /* UTMSnapshotManifest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F9CF0C724EB2633D0B87ACE /* UTMSnapshotManifest.swift */; };
@@ -1317,6 +1319,7 @@
 		FA897DF5FDA34A4F8F6782AD /* UTMSnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = EFC4D9A586DD424D85B2FA1C /* UTMSnapshotService.swift */; };
 		FC6D2EA0328DA5CD033B9518 /* UTMScriptingSnapshotImpl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38E2C5FE357F6FEDAEA675CA /* UTMScriptingSnapshotImpl.swift */; };
 		FD2E48FCF9EC5A44E0A35855 /* VMKeyboardAccessoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB38A22C8D69DB2D2C64107F /* VMKeyboardAccessoryView.swift */; };
+		8298AEC21A216A6D2C8BB803 /* VMBrainKeyboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEED76E0EFB317964C547047 /* VMBrainKeyboardView.swift */; };
 		FF0307552A84E3B70049979B /* QEMULauncher-InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = FF0307532A84E3B70049979B /* QEMULauncher-InfoPlist.strings */; };
 		FFB02A8C266CB09C006CD71A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = FFB02A8A266CB09C006CD71A /* InfoPlist.strings */; };
 		FFB02A8D266CB09C006CD71A /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = FFB02A8A266CB09C006CD71A /* InfoPlist.strings */; };
@@ -2379,6 +2382,7 @@
 		CEFE98DE29485237007CB7A8 /* UTM.sdef */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = UTM.sdef; sourceTree = "<group>"; };
 		CEFE98E029485776007CB7A8 /* UTMScriptingVirtualMachineImpl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UTMScriptingVirtualMachineImpl.swift; sourceTree = "<group>"; };
 		DB38A22C8D69DB2D2C64107F /* VMKeyboardAccessoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VMKeyboardAccessoryView.swift; sourceTree = "<group>"; };
+		CEED76E0EFB317964C547047 /* VMBrainKeyboardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VMBrainKeyboardView.swift; sourceTree = "<group>"; };
 		DE6FCF9E7BD060AB81411ABC /* UTMSnapshotBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UTMSnapshotBackend.swift; sourceTree = "<group>"; };
 		E29161B576128A4351B58791 /* UTMQemuConfigurationLegacyMigrationTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = UTMQemuConfigurationLegacyMigrationTests.swift; sourceTree = "<group>"; };
 		E2D64BC7241DB24B0034E0C6 /* UTMSpiceIO.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = UTMSpiceIO.h; sourceTree = "<group>"; };
@@ -3417,6 +3421,7 @@
 				5286EC8F2437488E007E6CBC /* VMDisplayMetalViewController+Gamepad.m */,
 				8401865D2887B1620050AC51 /* VMDisplayTerminalViewController.swift */,
 				DB38A22C8D69DB2D2C64107F /* VMKeyboardAccessoryView.swift */,
+				CEED76E0EFB317964C547047 /* VMBrainKeyboardView.swift */,
 				CEEB66452284B942002737B2 /* VMKeyboardButton.swift */,
 				6EB9E02516884021BE006A10 /* VMTouchpadView.swift */,
 				CE4507D0226A5BE200A28D22 /* VMKeyboardView.h */,
@@ -4711,6 +4716,7 @@
 				CEF0306A26A2AFDF00667B63 /* VMWizardStartView.swift in Sources */,
 				843BF82828441FAF0029D60D /* QEMUConstantGenerated.swift in Sources */,
 				FD2E48FCF9EC5A44E0A35855 /* VMKeyboardAccessoryView.swift in Sources */,
+				D69845835BC35CEF58D3869F /* VMBrainKeyboardView.swift in Sources */,
 				CE2D92F224AD46670059923A /* VMKeyboardButton.swift in Sources */,
 				F2C573FB05F34EC584B58E73 /* VMTouchpadView.swift in Sources */,
 				84B36D2527B704C200C22685 /* UTMDownloadVMTask.swift in Sources */,
@@ -5148,6 +5154,7 @@
 				CEF0307226A2B04400667B63 /* VMWizardView.swift in Sources */,
 				83034C0826AB630F006B4BAF /* UTMPendingVMView.swift in Sources */,
 				9DFF2F0A05DA5A4B5FA35917 /* VMKeyboardAccessoryView.swift in Sources */,
+				F0226082B03EEE2DA508496D /* VMBrainKeyboardView.swift in Sources */,
 				CEA45ED8263519B5002FA97D /* VMKeyboardButton.swift in Sources */,
 				106D3764B55E45AC93C0EB34 /* VMTouchpadView.swift in Sources */,
 				CEF0307526A2B40B00667B63 /* VMWizardHardwareView.swift in Sources */,
@@ -5322,6 +5329,7 @@
 				CEF7F5FC2AEEDCC400E34952 /* VMWizardStartView.swift in Sources */,
 				CEF7F5FD2AEEDCC400E34952 /* QEMUConstantGenerated.swift in Sources */,
 				2A3EFF2D980175F4D531E0E3 /* VMKeyboardAccessoryView.swift in Sources */,
+				8298AEC21A216A6D2C8BB803 /* VMBrainKeyboardView.swift in Sources */,
 				CEF7F5FE2AEEDCC400E34952 /* VMKeyboardButton.swift in Sources */,
 				E1376DB5705C4E9389EC6326 /* VMTouchpadView.swift in Sources */,
 				CEF7F5FF2AEEDCC400E34952 /* UTMDownloadVMTask.swift in Sources */,
