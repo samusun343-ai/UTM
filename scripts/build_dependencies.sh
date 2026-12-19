@@ -210,7 +210,10 @@ download_all () {
     download $SPICE_CLIENT_SRC
     download $ZSTD_SRC
     download $SLIRP_SRC
-    download $QEMU_SRC
+    # with -q the local tree is built as-is; do not download (or patch) QEMU
+    if [ -z "$QEMU_LOCAL" ]; then
+        download $QEMU_SRC
+    fi
     if [ -z "$SKIP_USB_BUILD" ]; then
         download $USB_SRC
         download $USBREDIR_SRC
@@ -951,6 +954,7 @@ remove_shared_gst_plugins () {
 ARCH=
 REBUILD=
 QEMU_DIR=
+QEMU_LOCAL=
 REDOWNLOAD=
 PLATFORM_FAMILY_NAME=
 while [ "x$1" != "x" ]; do
@@ -967,6 +971,7 @@ while [ "x$1" != "x" ]; do
         ;;
     -q | --qemu )
         QEMU_DIR="$2"
+        QEMU_LOCAL=y
         shift
         ;;
     -p )
@@ -1048,6 +1053,7 @@ ios* | visionos* )
         PLATFORM_FAMILY_PREFIX="visionOS"
         ;;
     esac
+    BRAIN_TARGET_FLAGS=
     case $PLATFORM in
     *-tci )
         if [ "$ARCH" == "arm64" ]; then
@@ -1060,9 +1066,13 @@ ios* | visionos* )
         ;;
     * )
         PLATFORM_FAMILY_NAME="$PLATFORM_FAMILY_PREFIX"
+        # Brain PoC: the iOS app only embeds qemu-arm-softmmu.framework, so
+        # only build that target. The TCI/SE flags above keep their own
+        # target list, and macOS keeps building every target.
+        BRAIN_TARGET_FLAGS="--target-list=arm-softmmu"
         ;;
     esac
-    QEMU_PLATFORM_BUILD_FLAGS="--enable-shared-lib --disable-cocoa --disable-sdl --disable-coreaudio --disable-slirp-smbd --enable-ucontext --with-coroutine=libucontext $HVF_FLAGS $TCI_BUILD_FLAGS"
+    QEMU_PLATFORM_BUILD_FLAGS="--enable-shared-lib --disable-cocoa --disable-sdl --disable-coreaudio --disable-slirp-smbd --enable-ucontext --with-coroutine=libucontext $HVF_FLAGS $TCI_BUILD_FLAGS $BRAIN_TARGET_FLAGS"
     ;;
 macos )
     if [ -z "$SDKMINVER" ]; then

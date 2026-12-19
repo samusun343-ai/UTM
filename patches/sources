@@ -23,7 +23,15 @@ SPICE_SERVER_SRC="https://www.spice-space.org/download/releases/spice-server/spi
 USB_SRC="https://github.com/libusb/libusb/releases/download/v1.0.25/libusb-1.0.25.tar.bz2"
 USBREDIR_SRC="https://www.spice-space.org/download/usbredir/usbredir-0.14.0.tar.xz"
 SLIRP_SRC="https://github.com/utmapp/libslirp/releases/download/v4.9.1-release-mirror/libslirp-v4.9.1.tar.gz"
-QEMU_SRC="https://github.com/utmapp/qemu/releases/download/v10.0.12-utm/qemu-10.0.12-utm.tar.xz"
+# Brain PoC: Brain QEMU 11.1.3 (pw-sh6/pw-aj2/pw-aj1) with the UTM iOS
+# support (shared-lib, split W^X, SPICE) already ported into that tree.
+# PLACEHOLDER: replace this URL with the actual Brain QEMU release tarball
+# before building; the tarball must unpack to a top-level qemu-brain-11.1.3/
+# directory. The old utmapp 10.0.12 tarball was:
+# https://github.com/utmapp/qemu/releases/download/v10.0.12-utm/qemu-10.0.12-utm.tar.xz
+# patches/qemu-10.0.12-utm.patch is renamed to .patch.disabled so download()
+# does not apply it: its required parts are expected to be in the Brain tree.
+QEMU_SRC="https://github.com/samusun343-ai/qemu/releases/download/brain-ios-11.1.3/qemu-brain-11.1.3.tar.xz"
 
 # Source files for spice-client
 JSON_GLIB_SRC="https://download.gnome.org/sources/json-glib/1.10/json-glib-1.10.0.tar.xz"
