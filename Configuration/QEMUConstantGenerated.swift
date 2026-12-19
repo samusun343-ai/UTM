@@ -5126,6 +5126,13 @@ enum QEMUTarget_arm: String, CaseIterable, QEMUTarget {
     case supermicro_x11spi_bmc = "supermicro-x11spi-bmc"
     case xilinx_zynq_a9 = "xilinx-zynq-a9"
     case cubieboard
+    // Hand-added for the SHARP Brain PoC (docs-brain/): const-gen.py needs all
+    // 29 targets, which the arm-only Brain build does not produce, so the
+    // Brain machines (and brain-lcdif / mxs-saif below) are maintained by
+    // hand here until a full-target build can regenerate this file.
+    case pw_sh6 = "pw-sh6"
+    case pw_aj2 = "pw-aj2"
+    case pw_aj1 = "pw-aj1"
     case none
 
     static var `default`: QEMUTarget_arm {
@@ -5239,6 +5246,9 @@ enum QEMUTarget_arm: String, CaseIterable, QEMUTarget {
         case .supermicro_x11spi_bmc: return "Supermicro X11 SPI BMC (ARM1176) (supermicro-x11spi-bmc)"
         case .xilinx_zynq_a9: return "Xilinx Zynq 7000 Platform Baseboard for Cortex-A9 (xilinx-zynq-a9)"
         case .cubieboard: return "cubietech cubieboard (Cortex-A8) (cubieboard)"
+        case .pw_sh6: return "SHARP Brain (i.MX28) (pw-sh6)"
+        case .pw_aj2: return "SHARP Brain (i.MX28) (pw-aj2)"
+        case .pw_aj1: return "SHARP Brain (i.MX28) (pw-aj1)"
         case .none: return "empty machine (none)"
         }
     }
@@ -6512,6 +6522,10 @@ enum QEMUDisplayDevice_arm: String, CaseIterable, QEMUDisplayDevice {
     case virtio_gpu_pci = "virtio-gpu-pci"
     case virtio_ramfb = "virtio-ramfb"
     case virtio_ramfb_gl = "virtio-ramfb-gl"
+    // Hand-added (Brain PoC): synthetic entry for the machine-internal LCDIF
+    // GraphicConsole. This is not a QEMU device name and must never be passed
+    // as -device; see shouldSkipDisplay in UTMQemuConfiguration+Arguments.
+    case brain_lcdif = "brain-lcdif"
 
     var prettyValue: String {
         switch self {
@@ -6530,6 +6544,7 @@ enum QEMUDisplayDevice_arm: String, CaseIterable, QEMUDisplayDevice {
         case .virtio_gpu_pci: return "virtio-gpu-pci"
         case .virtio_ramfb: return "virtio-ramfb"
         case .virtio_ramfb_gl: return "virtio-ramfb-gl (GPU Supported)"
+        case .brain_lcdif: return "SHARP Brain LCD (built-in) (brain-lcdif)"
         }
     }
 }
@@ -8652,6 +8667,9 @@ enum QEMUSoundDevice_arm: String, CaseIterable, QEMUSoundDevice {
     case virtio_sound_pci = "virtio-sound-pci"
     case usb_audio = "usb-audio"
     case virtio_sound_device = "virtio-sound-device"
+    // Hand-added (Brain PoC): the machine-internal i.MX28 SAIF. Not added with
+    // -device; bound to the SPICE audiodev with -global in soundArguments.
+    case mxs_saif = "mxs-saif"
 
     var prettyValue: String {
         switch self {
@@ -8662,6 +8680,7 @@ enum QEMUSoundDevice_arm: String, CaseIterable, QEMUSoundDevice {
         case .virtio_sound_pci: return "Virtio Sound (virtio-sound-pci)"
         case .usb_audio: return "usb-audio"
         case .virtio_sound_device: return "virtio-sound-device"
+        case .mxs_saif: return "SHARP Brain SAIF (built-in) (mxs-saif)"
         }
     }
 }

@@ -124,7 +124,10 @@ struct UTMQemuConfigurationDrive: UTMConfigurationDrive {
 extension UTMQemuConfigurationDrive {
     static func defaultInterface(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget, imageType: QEMUDriveImageType) -> QEMUDriveInterface {
         let rawTarget = target.rawValue
-        if rawTarget.hasPrefix("virt-") || rawTarget == "virt" || rawTarget.hasPrefix("pseries") {
+        if target.isSharpBrainMachine {
+            // eMMC (index 0) and microSD (index 1) are SD drives
+            return .sd
+        } else if rawTarget.hasPrefix("virt-") || rawTarget == "virt" || rawTarget.hasPrefix("pseries") {
             if imageType == .cd {
                 return .usb
             } else {

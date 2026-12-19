@@ -585,4 +585,61 @@ import XCTest
         XCTAssertEqual(args.devices(ofType: "rtl8139").count, 1, "\(args.strings)")
         XCTAssertEqual(args.devices(ofType: "ES1370").count, 1, "\(args.strings)")
     }
+
+    // MARK: SHARP Brain
+
+    private func brainConfiguration() -> UTMQemuConfiguration {
+        let config = configuration(architecture: .arm, target: QEMUTarget_arm.pw_sh6)
+        config.drives = [drive(config, interface: .sd), drive(config, interface: .sd)]
+        return config
+    }
+
+    /// Brain defaults are the fixed hardware, with the built-in LCD and SAIF
+    /// selected and no network adapter.
+    func testBrainDefaults() {
+        let config = brainConfiguration()
+        XCTAssertEqual(config.system.cpu.rawValue, "arm926")
+        XCTAssertEqual(config.system.memorySize, 128)
+        XCTAssertEqual(config.displays.first?.hardware.rawValue, "brain-lcdif")
+        XCTAssertEqual(config.displays.first?.isDynamicResolution, false)
+        XCTAssertEqual(config.sound.first?.hardware.rawValue, "mxs-saif")
+        XCTAssertTrue(config.networks.isEmpty)
+        XCTAssertEqual(config.input.usbBusSupport, .disabled)
+        XCTAssertFalse(config.qemu.hasUefiBoot)
+    }
+
+    /// No PCI/USB/virtio devices are added for Brain, the LCD needs no
+    /// -device, SD drives carry explicit indices, and the SAIF is bound to
+    /// the SPICE audiodev. The helper sets cpuCount 2, which must be capped.
+    func testBrainArgumentsAddNoBusDevices() throws {
+        let args = arguments(brainConfiguration())
+        XCTAssertTrue(args.values(of: "-device").isEmpty, "\(args.strings)")
+        XCTAssertFalse(args.strings.contains("-nographic"))
+        XCTAssertFalse(args.strings.contains("-usb"))
+        XCTAssertEqual(args.values(of: "-nic"), ["none"])
+        XCTAssertEqual(args.values(of: "-machine").first, "pw-sh6")
+        XCTAssertEqual(args.values(of: "-cpu").first, "arm926")
+        XCTAssertEqual(args.values(of: "-m").first, "128")
+        let smp = try XCTUnwrap(args.values(of: "-smp").first)
+        XCTAssertTrue(QEMUArgumentList.options(smp).contains("cpus=1"), smp)
+        XCTAssertTrue(args.values(of: "-global").contains("mxs-saif.audiodev=audio0"), "\(args.strings)")
+        let sd = args.values(of: "-drive").filter { $0.hasPrefix("if=sd") }
+        guard sd.count == 2 else {
+            return XCTFail("expected 2 SD drives, got \(sd)")
+        }
+        XCTAssertTrue(QEMUArgumentList.options(sd[0]).contains("index=0"), sd[0])
+        XCTAssertTrue(QEMUArgumentList.options(sd[1]).contains("index=1"), sd[1])
+    }
+
+    /// With no display entry the built-in LCD must still be shown over SPICE,
+    /// and with no sound entry the SAIF gets the none backend so it starts.
+    func testBrainWithoutDisplayOrSoundEntries() {
+        let config = brainConfiguration()
+        config.displays = []
+        config.sound = []
+        let args = arguments(config)
+        XCTAssertFalse(args.strings.contains("-nographic"))
+        XCTAssertEqual(args.values(of: "-audio"), ["none"])
+        XCTAssertFalse(args.values(of: "-global").contains("mxs-saif.audiodev=audio0"))
+    }
 }

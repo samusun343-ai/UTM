@@ -476,21 +476,40 @@ extension QEMUArchitecture {
 }
 
 extension QEMUTarget {
+    /// The SHARP Brain machines (i.MX28): no PCI bus, and the display, sound,
+    /// keyboard, touch and SD controllers are all built into the SoC, so UTM
+    /// must not add its usual PCI/USB/virtio devices for them.
+    var isSharpBrainMachine: Bool {
+        switch self.rawValue {
+        case "pw-sh6", "pw-aj2", "pw-aj1": return true
+        default: return false
+        }
+    }
+
     var hasUsbSupport: Bool {
+        if isSharpBrainMachine {
+            return false
+        }
         switch self.rawValue {
         case "isapc": return false
         default: return true
         }
     }
-    
+
     var hasAgentSupport: Bool {
+        if isSharpBrainMachine {
+            return false
+        }
         switch self.rawValue {
         case "isapc": return false
         default: return true
         }
     }
-    
+
     var hasSecureBootSupport: Bool {
+        if isSharpBrainMachine {
+            return false
+        }
         switch self.rawValue {
         case "microvm": return false
         default: return true

@@ -260,6 +260,12 @@ extension UTMQemuConfiguration {
         input = .init(forArchitecture: architecture, target: target)
         sharing = .init(forArchitecture: architecture, target: target)
         system.cpu = architecture.cpuType.default
+        if target.isSharpBrainMachine {
+            // Brain is fixed hardware: ARM926EJ-S, one CPU, exactly 128 MiB
+            system.cpu = QEMUCPU_arm.arm926
+            system.cpuCount = 1
+            system.memorySize = 128
+        }
         if let display = UTMQemuConfigurationDisplay(forArchitecture: architecture, target: target) {
             displays = [display]
         } else {
