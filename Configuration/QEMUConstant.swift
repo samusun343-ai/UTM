@@ -538,6 +538,7 @@ extension QEMUArchitecture {
     var isHidden: Bool {
         switch self {
         case .aarch64: return false
+        case .arm: return false
         case .i386: return false
         case .m68k: return false
         case .ppc: return false
