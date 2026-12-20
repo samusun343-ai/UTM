@@ -973,13 +973,19 @@ import Virtualization // for getting network interfaces
     }
     
     @QEMUArgumentBuilder private func driveArgument(for drive: UTMQemuConfigurationDrive, busInterfaceMap: inout [String: Int], disableBootIndex: Bool = false) -> [QEMUArgument] {
+        // Brain machines only wire drives to the SD controller (eMMC at
+        // index 0, microSD at index 1). A config created from another
+        // template can carry e.g. MTD, which QEMU rejects at startup
+        // ("machine type does not support if=mtd"), so force SD here
+        // regardless of what the config or the UI picker says.
+        let driveInterface = system.target.isSharpBrainMachine ? QEMUDriveInterface.sd : drive.interface
         let isRemovable = drive.imageType == .cd || drive.isExternal
-        let isCd = drive.imageType == .cd && drive.interface != .floppy
+        let isCd = drive.imageType == .cd && driveInterface != .floppy
         var bootindex = busInterfaceMap["boot", default: 0]
-        var busindex = busInterfaceMap[drive.interface.rawValue, default: 0]
+        var busindex = busInterfaceMap[driveInterface.rawValue, default: 0]
         var realInterface = QEMUDriveInterface.none
         var sdIndex: Int? = nil
-        if drive.interface == .ide {
+        if driveInterface == .ide {
             f("-device")
             if isCd {
                 "ide-cd"
@@ -999,7 +1005,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .scsi {
+        } else if driveInterface == .scsi {
             var bus = "scsi"
             if let controller = scsiControllerDevice {
                 bus = "scsi0"
@@ -1024,7 +1030,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .virtio {
+        } else if driveInterface == .virtio {
             f("-device")
             if system.architecture == .s390x {
                 "virtio-blk-ccw"
@@ -1040,7 +1046,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .nvme {
+        } else if driveInterface == .nvme {
             f("-device")
             "nvme"
             "drive=drive\(drive.id)"
@@ -1050,7 +1056,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .usb {
+        } else if driveInterface == .usb {
             f("-device")
             // use usb 3 bus for virt system, unless using legacy input setting (this mirrors the code in argsForUsb)
             let isUsb3 = isUsbUsed && system.target.rawValue.hasPrefix("virt")
@@ -1065,7 +1071,7 @@ import Virtualization // for getting network interfaces
                 "bus=usb-bus.0"
             }
             f()
-        } else if drive.interface == .floppy {
+        } else if driveInterface == .floppy {
             if isPcCompatible {
                 f("-device")
                 "isa-fdc"
@@ -1083,11 +1089,11 @@ import Virtualization // for getting network interfaces
                 "drive=drive\(drive.id)"
                 f()
             } else {
-                realInterface = drive.interface
+                realInterface = driveInterface
             }
         } else {
-            realInterface = drive.interface
-            if drive.interface == .sd {
+            realInterface = driveInterface
+            if driveInterface == .sd {
                 // Brain wires eMMC to SD index 0 and microSD to index 1, so
                 // the index must be explicit rather than left to the order
                 // QEMU happens to assign drives in
@@ -1096,7 +1102,7 @@ import Virtualization // for getting network interfaces
             }
         }
         busInterfaceMap["boot"] = bootindex
-        busInterfaceMap[drive.interface.rawValue] = busindex
+        busInterfaceMap[driveInterface.rawValue] = busindex
         f("-drive")
         switch realInterface {
         case .ide:
@@ -1117,6 +1123,9 @@ import Virtualization // for getting network interfaces
         if let sdIndex {
             "index=\(sdIndex)"
         }
+        if system.target.isSharpBrainMachine {
+            "format=raw"
+        }
         if isCd {
             "media=cdrom"
         } else {
@@ -1130,7 +1139,7 @@ import Virtualization // for getting network interfaces
             "file.filename="
             placeholderUrl
         }
-        if drive.isReadOnly || isCd {
+        if (drive.isReadOnly && !system.target.isSharpBrainMachine) || isCd {
             if drive.imageURL != nil {
                 "file.locking=off"
             }
