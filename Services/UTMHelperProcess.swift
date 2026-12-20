@@ -40,11 +40,24 @@ final class UTMHelperProcess {
         return false
         #else
         if #available(iOS 26, *) {
-            return true
+            // Inside LiveContainer the guest app is not installed with the system,
+            // so its ExtensionKit helper is never registered and looking it up
+            // fails with a system error ("Failed to add observer"). Treat the
+            // helper as unavailable there so callers fall back gracefully.
+            return !isRunningInLiveContainer
         } else {
             return false
         }
         #endif
+    }
+
+    /// The app is a LiveContainer guest rather than an installed app
+    private static var isRunningInLiveContainer: Bool {
+        let bundlePath = Bundle.main.bundlePath
+        if bundlePath.contains("/Documents/Applications/") {
+            return true
+        }
+        return FileManager.default.fileExists(atPath: bundlePath + "/LCAppInfo.plist")
     }
 
     private static let gate = UTMHelperProcessGate()
@@ -93,9 +106,16 @@ final class UTMHelperProcess {
                 helper?.isLost = true
             }
             return helper
-        } catch {
+        } catch let error as UTMHelperProcessError {
             await gate.release()
             throw error
+        } catch {
+            await gate.release()
+            // The system reports an unregistered helper with an opaque error
+            // (for example "Failed to add observer" when the extension point
+            // is not registered for this installation). Surface it as the
+            // helper simply not being installed.
+            throw UTMHelperProcessError.notFound
         }
     }
 
