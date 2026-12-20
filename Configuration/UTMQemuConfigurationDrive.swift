@@ -289,7 +289,10 @@ extension UTMQemuConfigurationDrive {
     init(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget, isExternal: Bool = false) {
         self.isExternal = isExternal
         self.imageType = isExternal ? .cd : .disk
-        self.isRawImage = false
+        // Brain eMMC/microSD images are raw SD images passed with format=raw;
+        // converting an imported image to qcow2 would need the qemu-img
+        // helper (unavailable in LiveContainer) and waste gigabytes.
+        self.isRawImage = target.isSharpBrainMachine
         self.imageName = nil
         self.sizeMib = 10240
         self.isReadOnly = isExternal
