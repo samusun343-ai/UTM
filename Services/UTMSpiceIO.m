@@ -15,6 +15,8 @@
 //
 
 #import <glib.h>
+#import <openssl/crypto.h>
+#import <openssl/ssl.h>
 #import "UTMSpiceIO.h"
 #import "UTM-Swift.h"
 
@@ -108,6 +110,20 @@ NSString *const kUTMErrorDomain = @"com.utmapp.utm";
 #pragma mark - Actions
 
 - (BOOL)startWithError:(NSError * _Nullable *)error {
+    // Initialize OpenSSL explicitly, once, before QEMU (spice-server) and
+    // the SPICE client start racing to initialize it from their own
+    // threads. The bundled OpenSSL 1.1.1b otherwise loads its config from
+    // a build-machine OPENSSLDIR that does not exist on device, and the
+    // config path re-enters initialization through ERR_clear_error();
+    // on iOS 27 under LiveContainer that crashed in
+    // spice_channel_class_intern_init -> OPENSSL_init_ssl with a NULL
+    // error-string lock. Local unix-socket SPICE needs no config file.
+    static dispatch_once_t opensslOnce;
+    dispatch_once(&opensslOnce, ^{
+        setenv("OPENSSL_CONF", "/dev/null", 0);
+        OPENSSL_init_crypto(OPENSSL_INIT_NO_LOAD_CONFIG | OPENSSL_INIT_LOAD_CRYPTO_STRINGS, NULL);
+        OPENSSL_init_ssl(OPENSSL_INIT_NO_LOAD_CONFIG | OPENSSL_INIT_LOAD_SSL_STRINGS, NULL);
+    });
     if (!self.spice) {
         self.spice = [CSMain sharedInstance];
     }

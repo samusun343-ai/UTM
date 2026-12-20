@@ -53,6 +53,10 @@
     }
 }
 
+- (void)brainPowerKeyPressed {
+    [self.delegate displayDidRequestPowerKey];
+}
+
 - (void)resetModifierToggles {
     for (VMKeyboardButton *button in self.customKeyModifierButtons) {
         if (button.toggled) {

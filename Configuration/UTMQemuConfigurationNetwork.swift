@@ -163,6 +163,10 @@ struct UTMQemuConfigurationNetwork: Codable, Identifiable {
 extension UTMQemuConfigurationNetwork {
     init?(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget) {
         self.init()
+        // Brain has no usable network device, so it gets no adapter by default
+        if target.isSharpBrainMachine {
+            return nil
+        }
         let rawTarget = target.rawValue
         if rawTarget.hasPrefix("pc") {
             if architecture == .i386 {

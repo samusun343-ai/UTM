@@ -82,7 +82,7 @@ extension UTMQemuConfigurationDisplay {
     init?(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget) {
         self.init()
         let rawTarget = target.rawValue
-        if !architecture.hasAgentSupport || rawTarget.hasPrefix("pc") || rawTarget == "isapc" {
+        if !architecture.hasAgentSupport || !target.hasAgentSupport || rawTarget.hasPrefix("pc") || rawTarget == "isapc" {
             isDynamicResolution = false
         }
         if rawTarget.hasPrefix("pc") {
@@ -95,6 +95,9 @@ extension UTMQemuConfigurationDisplay {
             hardware = QEMUDisplayDevice_aarch64.virtio_ramfb
         } else if architecture == .m68k && rawTarget == QEMUTarget_m68k.q800.rawValue {
             hardware = QEMUDisplayDevice_m68k.nubus_macfb
+        } else if target.isSharpBrainMachine {
+            // built-in LCDIF console; no -device is added for it
+            hardware = QEMUDisplayDevice_arm.brain_lcdif
         } else {
             let cards = architecture.displayDeviceType.allRawValues
             if cards.contains("VGA") {

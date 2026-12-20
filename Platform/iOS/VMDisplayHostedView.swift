@@ -56,6 +56,10 @@ struct VMDisplayHostedView: UIViewControllerRepresentable {
             vmConfig.sharing.hasClipboardSharing
         }
         
+        @MainActor var qemuIsSharpBrainMachine: Bool {
+            vmConfig.system.target.isSharpBrainMachine
+        }
+        
         @MainActor var qemuConsoleResizeCommand: String? {
             vmConfig.serials[device.configIndex].terminal?.resizeCommand
         }
@@ -138,6 +142,17 @@ struct VMDisplayHostedView: UIViewControllerRepresentable {
         
         func requestInputTablet(_ tablet: Bool) {
             vm.requestInputTablet(tablet)
+        }
+        
+        func displayDidRequestPowerKey() {
+            // The Brain power key is the PSWITCH pin, outside the key matrix, so there
+            // is no scan code for it. Pause/resume is the closest host-side equivalent
+            // of suspending and waking the device.
+            if vm.state == .started {
+                vm.requestVmPause()
+            } else if vm.state == .paused {
+                vm.requestVmResume()
+            }
         }
     }
     

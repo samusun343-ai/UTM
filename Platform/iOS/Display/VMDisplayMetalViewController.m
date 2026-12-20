@@ -37,6 +37,10 @@ static const NSInteger kResizeTimeoutSecs = 5;
 @property (nonatomic, nullable) id debounceResize;
 @property (nonatomic, nullable) id cancelResize;
 @property (nonatomic) BOOL ignoreNextResize;
+#if !TARGET_OS_VISION
+@property (nonatomic, nullable) VMBrainKeyboardView *brainKeyboardView;
+- (void)installBrainKeyboardIfNeeded;
+#endif
 
 @end
 
@@ -77,6 +81,9 @@ static const NSInteger kResizeTimeoutSecs = 5;
     
     // set up software keyboard
     self.keyboardView.inputAccessoryView = self.inputAccessoryView;
+#if !TARGET_OS_VISION
+    [self installBrainKeyboardIfNeeded];
+#endif
     
     // Set the view to use the default device
     self.mtkView.frame = self.view.bounds;
@@ -190,13 +197,39 @@ static const NSInteger kResizeTimeoutSecs = 5;
 
 #pragma mark - Key handling
 
+#if !TARGET_OS_VISION
+/// Brain machines replace the system keyboard (which cannot send the dedicated keys)
+/// with the in-app Brain/PC keyboard. Other machines keep the system keyboard and the
+/// accessory row. The delegate may not be set yet at viewDidLoad, so this is also
+/// called from showKeyboard. (v5.0.5 has no input-deck layout, so unlike the current
+/// UTM port there is no deck accessory to suppress; clearing inputAccessoryView is
+/// enough because the Brain keyboard carries its own top bar.)
+- (void)installBrainKeyboardIfNeeded {
+    if (self.brainKeyboardView || !self.delegate.qemuIsSharpBrainMachine) {
+        return;
+    }
+    self.brainKeyboardView = [[VMBrainKeyboardView alloc] initWithTarget:self];
+    self.keyboardView.customInputView = self.brainKeyboardView;
+    self.keyboardView.inputAccessoryView = nil;
+    if (self.keyboardView.isFirstResponder) {
+        [self.keyboardView reloadInputViews];
+    }
+}
+#endif
+
 - (void)showKeyboard {
     [super showKeyboard];
+#if !TARGET_OS_VISION
+    [self installBrainKeyboardIfNeeded];
+#endif
     [self.keyboardView becomeFirstResponder];
 }
 
 - (void)hideKeyboard {
     [super hideKeyboard];
+#if !TARGET_OS_VISION
+    [self.brainKeyboardView releaseAllKeys];
+#endif
     [self.keyboardView resignFirstResponder];
 }
 

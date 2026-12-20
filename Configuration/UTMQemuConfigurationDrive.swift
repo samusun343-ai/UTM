@@ -124,7 +124,10 @@ struct UTMQemuConfigurationDrive: UTMConfigurationDrive {
 extension UTMQemuConfigurationDrive {
     static func defaultInterface(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget, imageType: QEMUDriveImageType) -> QEMUDriveInterface {
         let rawTarget = target.rawValue
-        if rawTarget.hasPrefix("virt-") || rawTarget == "virt" || rawTarget.hasPrefix("pseries") {
+        if target.isSharpBrainMachine {
+            // eMMC (index 0) and microSD (index 1) are SD drives
+            return .sd
+        } else if rawTarget.hasPrefix("virt-") || rawTarget == "virt" || rawTarget.hasPrefix("pseries") {
             if imageType == .cd {
                 return .usb
             } else {
@@ -218,7 +221,11 @@ extension UTMQemuConfigurationDrive {
     init(forArchitecture architecture: QEMUArchitecture, target: any QEMUTarget, isExternal: Bool = false) {
         self.isExternal = isExternal
         self.imageType = isExternal ? .cd : .disk
-        self.isRawImage = false
+        // Brain eMMC/microSD images are raw SD images passed with format=raw;
+        // converting an imported image to qcow2 would need qemu-img and
+        // waste gigabytes. (v5.0.5 runs qemu-img in-process, so this is
+        // about keeping the image raw, not about a missing helper.)
+        self.isRawImage = target.isSharpBrainMachine
         self.imageName = nil
         self.sizeMib = 10240
         self.isReadOnly = isExternal

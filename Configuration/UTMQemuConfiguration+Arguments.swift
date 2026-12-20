@@ -230,6 +230,12 @@ import Virtualization // for getting network interfaces
         f("-mon")
         f("chardev=org.qemu.monitor.qmp,mode=control")
         if !isSparc { // disable -vga and other default devices
+            // Brain keeps this too: its SD controllers, UART, LCDIF and SAIF are
+            // built into the SoC model rather than created as default devices,
+            // and -vga none keeps a default VGA console from preceding the
+            // LCDIF GraphicConsole that SPICE picks up. (Unverified on device;
+            // if a Brain device turns out to be default-created, drop
+            // -nodefaults for Brain here.)
             // prevent QEMU default devices, which leads to duplicate CD drive (fix #2538)
             // see https://github.com/qemu/qemu/blob/6005ee07c380cbde44292f5f6c96e7daa70f4f7d/docs/qdev-device-use.txt#L382
             f("-nodefaults")
@@ -259,12 +265,21 @@ import Virtualization // for getting network interfaces
     }
 
     private func shouldSkipDisplay(_ display: UTMQemuConfigurationDisplay) -> Bool {
-        return display.hardware.rawValue == QEMUDisplayDevice_m68k.nubus_macfb.rawValue
+        // nubus-macfb and the Brain LCDIF are built into their machines and
+        // register a GraphicConsole themselves, so SPICE shows them without
+        // any -device being added (Brain has no bus to add one to).
+        return display.hardware.rawValue == QEMUDisplayDevice_m68k.nubus_macfb.rawValue ||
+            display.hardware.rawValue == QEMUDisplayDevice_arm.brain_lcdif.rawValue ||
+            system.target.isSharpBrainMachine
     }
 
     @QEMUArgumentBuilder private var displayArguments: [QEMUArgument] {
         if displays.isEmpty {
-            f("-nographic")
+            // Brain still has its built-in LCD console, so -nographic would
+            // only hide the SPICE display; emit nothing instead.
+            if !system.target.isSharpBrainMachine {
+                f("-nographic")
+            }
         } else if isSparc { // only one display supported
             f("-vga")
             displays[0].hardware
@@ -437,7 +452,8 @@ import Virtualization // for getting network interfaces
             } else if system.architecture == .arm {
                 // ARM64 QEMU does not support "-cpu default" so we hard code a sensible default
                 f("-cpu")
-                f("cortex-a15")
+                // Brain is an ARM926EJ-S; cortex-a15 would not start on it
+                f(system.target.isSharpBrainMachine ? "arm926" : "cortex-a15")
             } else if system.architecture == .x86_64, let cpu = highestIntelCPUConfigurationForHost() {
                 f("-cpu")
                 f(cpu)
@@ -470,6 +486,10 @@ import Virtualization // for getting network interfaces
     }
     
     private var emulatedCpuCount: (Int, Int) {
+        // Brain has exactly one CPU; cpuCount 0 would otherwise mean host cores
+        if system.target.isSharpBrainMachine {
+            return (1, 1)
+        }
         let singleCpu = (1, 1)
         let hostPhysicalCpu = Int(Self.sysctlIntRead("hw.physicalcpu"))
         let hostLogicalCpu = Int(Self.sysctlIntRead("hw.logicalcpu"))
@@ -603,7 +623,7 @@ import Virtualization // for getting network interfaces
             f("-global")
             f("ICH9-LPC.disable_s3=1") // applies for pc-q35-* types
         }
-        if qemu.hasUefiBoot, let prefix = UTMQemuConfigurationQEMU.uefiImagePrefix(forArchitecture: system.architecture) {
+        if !system.target.isSharpBrainMachine, qemu.hasUefiBoot, let prefix = UTMQemuConfigurationQEMU.uefiImagePrefix(forArchitecture: system.architecture) {
             let secure = isSecureBootUsed ? "-secure" : ""
             let bios = resourceURL.appendingPathComponent("\(prefix)\(secure)-code.fd")
             let vars = qemu.efiVarsURL ?? URL(fileURLWithPath: "/\(QEMUPackageFileName.efiVariables.rawValue)")
@@ -698,7 +718,7 @@ import Virtualization // for getting network interfaces
     }
 
     private func isInternalAudioDevice(_ device: any QEMUSoundDevice) -> Bool {
-        [QEMUSoundDevice_i386.pcspk.rawValue, QEMUSoundDevice_ppc.screamer.rawValue, QEMUSoundDevice_m68k.asc.rawValue].contains(device.rawValue)
+        [QEMUSoundDevice_i386.pcspk.rawValue, QEMUSoundDevice_ppc.screamer.rawValue, QEMUSoundDevice_m68k.asc.rawValue, QEMUSoundDevice_arm.mxs_saif.rawValue].contains(device.rawValue)
     }
 
     @QEMUArgumentBuilder private var soundArguments: [QEMUArgument] {
@@ -723,8 +743,19 @@ import Virtualization // for getting network interfaces
         f("-audiodev")
         "spice"
         f("id=audio0")
-        // screamer has no extra device, pcspk is handled in machineProperties
-        for _sound in sound.filter({ !isInternalAudioDevice($0.hardware) }) {
+        if system.target.isSharpBrainMachine && !sound.isEmpty {
+            // The SAIF is built into the Brain SoC, so it cannot be given an
+            // audiodev with -device. Bind it to the SPICE backend explicitly:
+            // the -audiodev above stops QEMU from creating a default backend,
+            // and an unbound SAIF would fail to realize and abort startup.
+            // With no sound configured, -audio none above gives the SAIF the
+            // none backend instead, so it still starts (silently).
+            f("-global")
+            f("mxs-saif.audiodev=audio0")
+        }
+        // screamer has no extra device, pcspk is handled in machineProperties;
+        // Brain has no bus for an add-on sound card, so only its SAIF is used
+        for _sound in sound.filter({ !isInternalAudioDevice($0.hardware) && !system.target.isSharpBrainMachine }) {
             f("-device")
             _sound.hardware
             if _sound.hardware.rawValue.contains("hda") {
@@ -795,12 +826,19 @@ import Virtualization // for getting network interfaces
     }
     
     @QEMUArgumentBuilder private func driveArgument(for drive: UTMQemuConfigurationDrive, busInterfaceMap: inout [String: Int], disableBootIndex: Bool = false) -> [QEMUArgument] {
+        // Brain machines only wire drives to the SD controller (eMMC at
+        // index 0, microSD at index 1). A config created from another
+        // template can carry e.g. MTD, which QEMU rejects at startup
+        // ("machine type does not support if=mtd"), so force SD here
+        // regardless of what the config or the UI picker says.
+        let driveInterface = system.target.isSharpBrainMachine ? QEMUDriveInterface.sd : drive.interface
         let isRemovable = drive.imageType == .cd || drive.isExternal
-        let isCd = drive.imageType == .cd && drive.interface != .floppy
+        let isCd = drive.imageType == .cd && driveInterface != .floppy
         var bootindex = busInterfaceMap["boot", default: 0]
-        var busindex = busInterfaceMap[drive.interface.rawValue, default: 0]
+        var busindex = busInterfaceMap[driveInterface.rawValue, default: 0]
         var realInterface = QEMUDriveInterface.none
-        if drive.interface == .ide {
+        var sdIndex: Int? = nil
+        if driveInterface == .ide {
             f("-device")
             if isCd {
                 "ide-cd"
@@ -820,7 +858,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .scsi {
+        } else if driveInterface == .scsi {
             var bus = "scsi"
             if system.architecture != .sparc && system.architecture != .sparc64 && system.architecture != .m68k {
                 bus = "scsi0"
@@ -852,7 +890,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .virtio {
+        } else if driveInterface == .virtio {
             f("-device")
             if system.architecture == .s390x {
                 "virtio-blk-ccw"
@@ -868,7 +906,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .nvme {
+        } else if driveInterface == .nvme {
             f("-device")
             "nvme"
             "drive=drive\(drive.id)"
@@ -878,7 +916,7 @@ import Virtualization // for getting network interfaces
             }
             bootindex += 1
             f()
-        } else if drive.interface == .usb {
+        } else if driveInterface == .usb {
             f("-device")
             // use usb 3 bus for virt system, unless using legacy input setting (this mirrors the code in argsForUsb)
             let isUsb3 = isUsbUsed && system.target.rawValue.hasPrefix("virt")
@@ -893,7 +931,7 @@ import Virtualization // for getting network interfaces
                 "bus=usb-bus.0"
             }
             f()
-        } else if drive.interface == .floppy {
+        } else if driveInterface == .floppy {
             if isPcCompatible {
                 f("-device")
                 "isa-fdc"
@@ -911,13 +949,20 @@ import Virtualization // for getting network interfaces
                 "drive=drive\(drive.id)"
                 f()
             } else {
-                realInterface = drive.interface
+                realInterface = driveInterface
             }
         } else {
-            realInterface = drive.interface
+            realInterface = driveInterface
+            if driveInterface == .sd {
+                // Brain wires eMMC to SD index 0 and microSD to index 1, so
+                // the index must be explicit rather than left to the order
+                // QEMU happens to assign drives in
+                sdIndex = busindex
+                busindex += 1
+            }
         }
         busInterfaceMap["boot"] = bootindex
-        busInterfaceMap[drive.interface.rawValue] = busindex
+        busInterfaceMap[driveInterface.rawValue] = busindex
         f("-drive")
         switch realInterface {
         case .ide:
@@ -935,6 +980,12 @@ import Virtualization // for getting network interfaces
         default:
             "if=none"
         }
+        if let sdIndex {
+            "index=\(sdIndex)"
+        }
+        if system.target.isSharpBrainMachine {
+            "format=raw"
+        }
         if isCd {
             "media=cdrom"
         } else {
@@ -948,7 +999,7 @@ import Virtualization // for getting network interfaces
             "file.filename="
             placeholderUrl
         }
-        if drive.isReadOnly || isCd {
+        if (drive.isReadOnly && !system.target.isSharpBrainMachine) || isCd {
             if drive.imageURL != nil {
                 "file.locking=off"
             }
@@ -1070,7 +1121,12 @@ import Virtualization // for getting network interfaces
     #endif
     
     @QEMUArgumentBuilder private var networkArguments: [QEMUArgument] {
-        for i in networks.indices {
+        if system.target.isSharpBrainMachine {
+            // Brain's ENET is unimplemented and there is no bus for a NIC
+            f("-nic")
+            f("none")
+        }
+        for i in networks.indices where !system.target.isSharpBrainMachine {
             if (isSparc && networks[i].hardware.rawValue == QEMUNetworkDevice_sparc.lance.rawValue) ||
                 (isClassicMacM68K && networks[i].hardware.rawValue == QEMUNetworkDevice_m68k.dp8393x.rawValue) {
                 f("-net")
@@ -1165,7 +1221,7 @@ import Virtualization // for getting network interfaces
             }
             f()
         }
-        if networks.count == 0 {
+        if networks.count == 0 && !system.target.isSharpBrainMachine {
             f("-nic")
             f("none")
         }
@@ -1208,7 +1264,7 @@ import Virtualization // for getting network interfaces
                 f("spiceport,name=org.spice-space.webdav.0,id=charchannel1")
             }
         }
-        if system.architecture.hasSharingSupport && sharing.directoryShareMode == .virtfs, let url = sharing.directoryShareUrl {
+        if system.architecture.hasSharingSupport && !system.target.isSharpBrainMachine && sharing.directoryShareMode == .virtfs, let url = sharing.directoryShareUrl {
             f("-fsdev")
             "local"
             "id=virtfs0"
@@ -1255,15 +1311,16 @@ import Virtualization // for getting network interfaces
             f("-rtc")
             f("base=localtime")
         }
-        if qemu.hasRNGDevice {
+        // Brain has no PCI bus for these
+        if qemu.hasRNGDevice && !system.target.isSharpBrainMachine {
             f("-device")
             f("virtio-rng-pci")
         }
-        if qemu.hasBalloonDevice {
+        if qemu.hasBalloonDevice && !system.target.isSharpBrainMachine {
             f("-device")
             f("virtio-balloon-pci")
         }
-        if qemu.hasTPMDevice {
+        if qemu.hasTPMDevice && !system.target.isSharpBrainMachine {
             tpmArguments
         }
     }

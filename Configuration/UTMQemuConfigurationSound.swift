@@ -57,6 +57,9 @@ extension UTMQemuConfigurationSound {
             hardware = QEMUSoundDevice_ppc.screamer
         } else if architecture == .m68k && rawTarget == QEMUTarget_m68k.q800.rawValue {
             hardware = QEMUSoundDevice_m68k.asc
+        } else if target.isSharpBrainMachine {
+            // built-in SAIF; bound with -global, not added with -device
+            hardware = QEMUSoundDevice_arm.mxs_saif
         } else {
             let cards = architecture.soundDeviceType.allRawValues
             if let first = cards.first {
