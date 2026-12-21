@@ -11,6 +11,7 @@ on:
     branches:
       - 'main'
       - 'brain-old'
+      - 'brain-old-se'
     tags-ignore:
       - '**'
     paths-ignore:
@@ -69,7 +70,7 @@ jobs:
     strategy:
       matrix:
         arch: [arm64]
-        platform: [ios]
+        platform: [ios-tci]
     steps:
       - name: Checkout
         uses: actions/checkout@v3
@@ -128,7 +129,7 @@ jobs:
     strategy:
       matrix:
         configuration: [
-          {arch: "arm64", sdk: "iphoneos", platform: "ios", scheme: "iOS"},
+          {arch: "arm64", sdk: "iphoneos", platform: "ios-tci", scheme: "iOS-SE"},
         ]
     steps:
       - name: Checkout
@@ -162,9 +163,9 @@ jobs:
     strategy:
       matrix:
         configuration: [
-          {platform: "ios", scheme: "iOS", mode: "ipa", name: "UTM.ipa", path: "UTM.ipa"},
+          {platform: "ios-tci", scheme: "iOS-SE", mode: "ipa-se", name: "UTM SE.ipa", path: "UTM SE.ipa"},
         ]
-    if: github.event_name == 'release' || github.event.inputs.test_release == 'true' || github.ref == 'refs/heads/brain-old'
+    if: github.event_name == 'release' || github.event.inputs.test_release == 'true' || github.ref == 'refs/heads/brain-old-se'
     steps:
       - name: Checkout
         uses: actions/checkout@v3
