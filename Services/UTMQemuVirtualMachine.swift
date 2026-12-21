@@ -300,6 +300,40 @@ extension UTMQemuVirtualMachine {
         return nil
     }
     
+    /// Pad Brain SD/eMMC drive images to a power-of-two size.
+    ///
+    /// QEMU 10.0.12's sd_realize() requires SD/eMMC image sizes to be a
+    /// power of two and exits immediately otherwise, which surfaced on
+    /// device only as a SPICE connection error. The Brain eMMC release
+    /// image is 6.15 GiB, so grow bundle-internal images (sparse) to
+    /// the next power of two. External images are left alone.
+    private func padBrainDriveImagesIfNeeded() async throws {
+        let target = await config.system.target
+        guard target.isSharpBrainMachine else {
+            return
+        }
+        for drive in await config.drives {
+            guard !drive.isExternal, let imageURL = drive.imageURL else {
+                continue
+            }
+            let attributes = try FileManager.default.attributesOfItem(atPath: imageURL.path)
+            guard let size = (attributes[.size] as? NSNumber)?.uint64Value, size > 0 else {
+                continue
+            }
+            if size & (size - 1) == 0 {
+                continue
+            }
+            var padded: UInt64 = 1
+            while padded < size {
+                padded <<= 1
+            }
+            logger.info("Padding Brain drive image \(imageURL.lastPathComponent) from \(size) to \(padded) bytes for QEMU SD size check")
+            let handle = try FileHandle(forWritingTo: imageURL)
+            defer { try? handle.close() }
+            try handle.truncate(atOffset: padded)
+        }
+    }
+
     private func _start(options: UTMVirtualMachineStartOptions) async throws {
         // check if we can actually start this VM
         guard await isSupported else {
@@ -308,6 +342,15 @@ extension UTMQemuVirtualMachine {
 
         // create QEMU resource cache if needed
         try await ensureQemuResourceCacheUpToDate()
+
+        // The bundled QEMU 10.0.12 SD/eMMC model rejects any image whose
+        // size is not a power of two ("Invalid SD card size"), but the
+        // distributed Brain eMMC image is 6,605,935,104 bytes (6.15 GiB,
+        // trailing unused area trimmed). Upstream later relaxed this to
+        // 512-byte multiples for eMMC; until that is backported, pad
+        // Brain drive images in the VM bundle up to the next power of
+        // two before QEMU sees them. Growing only; never truncates.
+        try await padBrainDriveImagesIfNeeded()
 
         let hasDebugLog = await config.qemu.hasDebugLog
         // start logging
