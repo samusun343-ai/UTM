@@ -269,8 +269,7 @@ import Virtualization // for getting network interfaces
         // register a GraphicConsole themselves, so SPICE shows them without
         // any -device being added (Brain has no bus to add one to).
         return display.hardware.rawValue == QEMUDisplayDevice_m68k.nubus_macfb.rawValue ||
-            display.hardware.rawValue == QEMUDisplayDevice_arm.brain_lcdif.rawValue ||
-            system.target.isSharpBrainMachine
+            display.hardware.rawValue == QEMUDisplayDevice_arm.brain_lcdif.rawValue
     }
 
     @QEMUArgumentBuilder private var displayArguments: [QEMUArgument] {

@@ -490,7 +490,7 @@ extension QEMUTarget {
         default: return true
         }
     }
-
+    
     var hasAgentSupport: Bool {
         if isSharpBrainMachine {
             return false
@@ -500,7 +500,7 @@ extension QEMUTarget {
         default: return true
         }
     }
-
+    
     var hasSecureBootSupport: Bool {
         if isSharpBrainMachine {
             return false

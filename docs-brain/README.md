@@ -1,15 +1,21 @@
-# SHARP Brain on UTM (PoC)
+# SHARP Brain on UTM
 
-This branch (`brain-old`) is a Brain-only PoC on UTM v5.0.5 (the last
-release before the iOSHelper appex; bundled QEMU 10.0.12-utm): the iOS
-(JIT) app embeds only `qemu-arm-softmmu.framework` and knows the
-`pw-sh6` / `pw-aj2` / `pw-aj1` machines. The SE (TCTI) edition does not
-embed arm-softmmu yet; macOS still embeds every QEMU target. The Brain
-machines themselves come from the QEMU side: `patches/sources` still
-points `QEMU_SRC` at the stock utmapp 10.0.12-utm tarball and
-`patches/qemu-10.0.12-utm.patch` is applied as-is, so a Brain-carrying
-10.0.12 tarball must be substituted before the machines exist at
-runtime.
+Brain support on UTM v5.0.5 (the last release before the iOSHelper
+appex; bundled QEMU 10.0.12-utm), for LiveContainer on iOS. Two
+branches in this fork:
+
+- `brain-old`: JIT build (`UTM.ipa`), embeds only
+  `qemu-arm-softmmu.framework`.
+- `brain-old-se`: SE/TCTI build (`UTM SE.ipa`, no JIT needed), embeds
+  the TCI `qemu-arm-softmmu.framework`.
+
+The machines (`pw-sh6` / `pw-aj2` / `pw-aj1`) come from the Brain
+QEMU tarball that `patches/sources` points `QEMU_SRC` at
+(samusun343-ai/qemu release `brain-old-10.0.12-3`); that tarball
+already contains the UTM iOS support, so the second-layer
+`patches/qemu-10.0.12-utm.patch` is not applied on top of it.
+CocoaSpice is pinned to upstream `e239fab` and QEMUKit to the
+samusun343-ai fork (`brain-utf8`, UTF-8 error/log handling).
 
 ## Creating a Brain VM
 
@@ -20,11 +26,14 @@ docs-brain/make_brain_vm.py Brain.utm --emmc emmc.img --microsd microsd.img
 # other models: --target pw-aj2 / pw-aj1 ; --serial adds a DUART terminal
 ```
 
-Then import `Brain.utm` into the app. `config.example.plist` is the
-`config.plist` the script writes. Creating the VM by hand in the UI also
-works: pick architecture ARM and a Brain machine, and the defaults below
-are filled in; add the eMMC as the first SD drive and the microSD as the
-second (drive order is the SD index).
+Then import `Brain.utm` into the app. Creating the VM by hand in the
+UI also works: pick architecture ARM and a Brain machine, and the
+defaults below are filled in; add the eMMC as the first SD drive and
+the microSD as the second (drive order is the SD index). Keep the
+eMMC inside the VM bundle (not a removable/external drive): at
+startup the app pads Brain drive images up to a power-of-two size
+(QEMU 10.0.12 SD check) and stops with an explanation for external
+drives instead of booting with a 0-byte placeholder.
 
 | Setting | Value | Why |
 |---|---|---|
@@ -34,58 +43,59 @@ second (drive order is the SD index).
 | Memory | 128 MiB | the machine requires exactly 128 MiB |
 | Display | `brain-lcdif`, dynamic resolution off | built-in LCDIF console, 854x480; no `-device` is added |
 | Sound | `mxs-saif` (or none for silent boot) | built-in SAIF, bound with `-global mxs-saif.audiodev=audio0` |
-| Drives | SD: eMMC first, microSD second | becomes `if=sd,index=0` / `index=1` |
+| Drives | SD: eMMC first, microSD second | becomes `if=sd,index=0` / `index=1`, `format=raw` |
 | USB / Network / Sharing | disabled / none / none | no USB host bus, ENET unimplemented, no virtio-serial |
 | UEFI / RNG / Balloon / TPM | off | no PCI bus; also suppressed in argument generation |
 
 Expected generated arguments (paths/UUIDs aside) include:
 
 ```
--machine pw-sh6 -accel tcg,tb-size=32 -cpu arm926 -smp cpus=1,sockets=1,cores=1,threads=1
+-machine pw-aj2 -accel tcg,tb-size=32,split-wx=on -cpu arm926 -smp cpus=1,sockets=1,cores=1,threads=1
 -m 128 -nodefaults -vga none -nic none
 -audiodev spice,id=audio0 -global mxs-saif.audiodev=audio0
--drive if=sd,index=0,media=disk,id=drive<uuid>,file.filename=<bundle>/Data/emmc.img,discard=unmap,detect-zeroes=unmap
--drive if=sd,index=1,media=disk,id=drive<uuid>,file.filename=<bundle>/Data/microsd.img,...
+-drive if=sd,index=0,media=disk,format=raw,id=drive<uuid>,file.filename=<bundle>/Data/emmc.img,discard=unmap,detect-zeroes=unmap
+-drive if=sd,index=1,media=disk,format=raw,id=drive<uuid>,file.filename=<bundle>/Data/microsd.img,...
 ```
 
-No `-device`, `-usb`, `-nographic` or `virtio-serial` is emitted for Brain
-targets, even if the configuration asks for them.
+`split-wx=on` is emitted when the running process does not really
+hold the `dynamic-codesigning` entitlement (the usual LiveContainer
+case; the check queries the process via SecTask, not the fake-signed
+binary's own claim). No `-device`, `-usb`, `-nographic` or
+`virtio-serial` is emitted for Brain targets, even if the
+configuration asks for them.
+
+## JIT build under LiveContainer (iOS 26+)
+
+QEMU's iOS 26 JIT workaround needs a debugger script to prepare the
+split W^X region (`brk #0x69`); for UTM that script is StikDebug's
+`legacy.js`. In LiveContainer: set the JIT Enabler to StikDebug,
+enable **Launch with JIT** for this app, select `legacy.js` as the
+**JIT launch Script**, relaunch the app, and start the VM promptly
+while StikDebug and LocalDevVPN stay running. On iOS 26+ the app
+stops before starting QEMU with these instructions when no debugger
+is attached, instead of sitting on a black screen. The SE build
+needs none of this.
 
 ## Building
 
-`patches/sources` still points `QEMU_SRC` at the stock utmapp
-QEMU 10.0.12-utm tarball, and `patches/qemu-10.0.12-utm.patch` (the
-second-layer UTM patch) is kept and applied by `download()`. Before a
-Brain build, point `QEMU_SRC` at a Brain-carrying 10.0.12 tarball (URL
-not yet decided); if that tree already contains the UTM iOS support,
-the second-layer patch handling must be revisited then. For a local
-tree, `scripts/build_dependencies.sh -p ios -q <brain-qemu-tree>`
-builds it as-is without downloading QEMU.
-
-Non-TCI iOS/visionOS sysroots are built with `--target-list=arm-softmmu`;
-the TCI/SE target list and the macOS build are unchanged.
-
-CI on a fork: run the **Build** workflow manually with
-`test_release=true` (and `rebuild_sysroot=true` for a clean sysroot). It
-builds the `ios-arm64` sysroot, archives the iOS scheme, and uploads a
-fake-signed `UTM.ipa` (`scripts/package.sh ipa`) as a workflow artifact.
-Pushes to `brain-old` build the sysroot and xcarchive and package the IPA.
-The upstream macOS/SE/Remote/visionOS matrices and signing/submission
-jobs are removed from the workflow.
+Pushes to `brain-old` / `brain-old-se` run the **Build** workflow:
+arm-only sysroot (cached), iOS scheme archive, and a fake-signed IPA
+(`scripts/package.sh ipa` / `ipa-se`) as a workflow artifact. The
+upstream macOS/Remote/visionOS matrices and signing/submission jobs
+are removed from the workflow. For a local QEMU tree,
+`scripts/build_dependencies.sh -p ios -q <brain-qemu-tree>` builds
+it as-is without downloading QEMU. Non-TCI and TCI iOS sysroots are
+both built with `--target-list=arm-softmmu`.
 
 ## Known gaps / unverified
 
-- Not built or run yet: this was prepared without macOS/Xcode. Swift
-  syntax, the pbxproj edit and the scripts were only checked statically.
 - `Configuration/QEMUConstantGenerated.swift` is hand-edited (Brain
-  machines, `brain-lcdif`, `mxs-saif`) because `const-gen.py` needs all 29
-  QEMU targets. Regenerate it if a full-target build becomes available;
-  the synthetic display/sound entries would need to be re-added or taught
-  to the generator.
-- QEMUKit/CocoaSpice are the v5.0.5 pins; Brain QEMU on the 10.0.12 base is not yet substituted, so runtime behaviour is unverified.
-- Display/input/audio behaviour on device (LCDIF console being the first
-  GraphicConsole, SPICE tablet coordinates, SAIF binding, `-nodefaults`
-  being harmless for the SoC-internal devices) is unverified.
+  machines, `brain-lcdif`, `mxs-saif`) because `const-gen.py` needs
+  all QEMU targets. Regenerate it if a full-target build becomes
+  available; the synthetic display/sound entries would need to be
+  re-added or taught to the generator.
 - The in-app Brain/PC keyboard (`VMBrainKeyboardView`) replaces the
-  system keyboard for Brain machines; its on-device behaviour on this
-  base is unverified.
+  system keyboard for Brain machines.
+- A one-line boot-stage label is shown on the JIT build for Brain
+  machines until the first frame arrives (diagnostic aid; the SE
+  build compiles it out).
