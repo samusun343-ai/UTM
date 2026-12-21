@@ -408,28 +408,35 @@ extension UTMQemuVirtualMachine {
         }
     }
 
-    /// Fail fast with a readable message when JIT is not actually usable.
+    /// Fail fast with a readable message when JIT cannot be prepared.
     ///
-    /// The fake-signed IPA claims dynamic-codesigning, so the entitlement
-    /// check reports JIT even under LiveContainer where the host process
-    /// has none and JIT must come from a debugger. Starting anyway left a
-    /// black screen and an unreadable RPC timeout. Probe the kernel with
-    /// the same split W^X allocation QEMU will perform; the SE build
-    /// (TCTI) needs no JIT and skips this entirely.
+    /// On iOS 26+ (TXM) QEMU's split W^X region only becomes
+    /// executable when a debugger script prepares it at VM start
+    /// (brk #0x69); for UTM that is StikDebug's legacy.js, selected
+    /// in LiveContainer as the JIT launch Script. Without a debugger
+    /// attached at that moment QEMU silently skips the handshake and
+    /// the guest faults on an unprepared region (black screen / RPC
+    /// timeout). Allocating a split W^X buffer here would prove
+    /// nothing (the syscalls succeed even when execute permission is
+    /// stripped) and issuing our own brk would consume legacy.js's
+    /// one response, so only check attachment and the real
+    /// entitlement. The SE build (TCTI) needs no JIT and skips this.
     private func checkBrainJitIfNeeded() async throws {
         let target = await config.system.target
         guard target.isSharpBrainMachine else {
             return
         }
         #if WITH_JIT && (os(iOS) || os(visionOS))
-        postBrainBootStage("jit", "running", "split-wxメモリ確保を試行中")
-        let canAllocate = jb_can_allocate_jit()
-        logger.info("Brain JIT check: split-wx allocation probe=\(canAllocate), entitlement claim=\(jb_has_jit_entitlement())")
-        if !canAllocate {
-            postBrainBootStage("jit", "ng", "確保不可（JIT未有効化の可能性）。LiveContainerでJIT有効化、またはSE版を使用")
-            throw UTMQemuVirtualMachineError.qemuError("JITが有効になっていないため、Brain（JIT版）を起動できません。LiveContainerでこのアプリのJITを有効化してから起動し直すか、JIT不要のSE版を使ってください。 / JIT is not enabled, so the Brain JIT build cannot start. Enable JIT for this app in LiveContainer and retry, or use the SE build, which needs no JIT.")
+        postBrainBootStage("jit", "running", "デバッガ接続を確認中")
+        let attached = jb_debugger_attached_now()
+        let debugged = jb_was_debugged()
+        let entitled = jb_has_real_jit_entitlement()
+        logger.info("Brain JIT check: debuggerAttached=\(attached), wasDebugged=\(debugged), realEntitlement=\(entitled)")
+        if #available(iOS 26, visionOS 26, *), !entitled, !attached {
+            postBrainBootStage("jit", "ng", "デバッガ未接続（legacy.js未選択/セッション切れの可能性）")
+            throw UTMQemuVirtualMachineError.qemuError("JITの準備ができていません。LiveContainerでこのアプリのLaunch with JITを有効にし、JIT launch Scriptにlegacy.jsを選択して、アプリを起動し直してからすぐにVMを起動してください（StikDebugとLocalDevVPNを起動したままにしてください）。JIT不要のSE版も使えます。 / JIT is not prepared. In LiveContainer, enable Launch with JIT for this app, select legacy.js as the JIT launch Script, relaunch the app, and start the VM promptly while StikDebug and LocalDevVPN stay running. The SE build needs no JIT.")
         }
-        postBrainBootStage("jit", "ok", "split-wx確保可能（entitlement主張=\(jb_has_jit_entitlement())）")
+        postBrainBootStage("jit", "ok", "デバッガ接続=\(attached) / 実entitlement=\(entitled)")
         #endif
     }
 

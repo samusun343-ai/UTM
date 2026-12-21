@@ -269,8 +269,7 @@ import Virtualization // for getting network interfaces
         // register a GraphicConsole themselves, so SPICE shows them without
         // any -device being added (Brain has no bus to add one to).
         return display.hardware.rawValue == QEMUDisplayDevice_m68k.nubus_macfb.rawValue ||
-            display.hardware.rawValue == QEMUDisplayDevice_arm.brain_lcdif.rawValue ||
-            system.target.isSharpBrainMachine
+            display.hardware.rawValue == QEMUDisplayDevice_arm.brain_lcdif.rawValue
     }
 
     @QEMUArgumentBuilder private var displayArguments: [QEMUArgument] {
@@ -562,23 +561,10 @@ import Virtualization // for getting network interfaces
             let tbSize = system.jitCacheSize > 0 ? system.jitCacheSize : system.memorySize / 4
             "tb-size=\(tbSize)"
             #if WITH_JIT
-            #if os(iOS) || os(visionOS)
-            // Always use the split W^X mirror mapping on iOS. The fake-signed
-            // IPA claims dynamic-codesigning, so jb_has_jit_entitlement()
-            // (which reads our own binary's signature) reports entitled even
-            // under LiveContainer, where the host process has no such
-            // entitlement and JIT comes from a debugger instead. Without
-            // split-wx QEMU takes the MAP_JIT RWX path, which that
-            // environment cannot service; the mirror path is the one
-            // AltJIT-style debugger JIT is built for, and it also works
-            // when genuinely entitled.
-            "split-wx=on"
-            #else
             // use mirror mapping when we don't have JIT entitlements
             if !UTMCapabilities.current.contains(.hasJitEntitlements) {
                 "split-wx=on"
             }
-            #endif
             #endif
             f()
         }

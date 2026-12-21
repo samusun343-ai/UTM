@@ -1267,7 +1267,9 @@ struct UTMCapabilities: OptionSet, Codable {
     static fileprivate(set) var current: Self = {
         var current = Self()
         #if WITH_JIT
-        if jb_has_jit_entitlement() {
+        // The binary's own signature claim is fake under LiveContainer;
+        // split-wx selection must follow the host process's entitlement.
+        if jb_has_real_jit_entitlement() {
             current.insert(.hasJitEntitlements)
         }
         if jb_has_hypervisor() {

@@ -715,11 +715,11 @@ extension VMSessionState {
         }
         switch (stage, status) {
         case ("jit", "running"):
-            setBrainBootStatus("Brain起動: JIT確認中（split-wx確保を試行）")
+            setBrainBootStatus("Brain起動: JIT確認中（デバッガ接続を確認）")
         case ("jit", "ok"):
-            setBrainBootStatus("Brain起動: JIT OK（split-wx確保可能）・QEMU起動待ち")
+            setBrainBootStatus("Brain起動: JIT OK（デバッガ接続/実entitlement）・QEMU起動待ち")
         case ("jit", "ng"):
-            setBrainBootStatus("Brain起動: JIT NG（確保不可。LiveContainerでJIT有効化／SE版）")
+            setBrainBootStatus("Brain起動: JIT NG（デバッガ未接続。legacy.js選択／SE版）")
         case ("qemu", "running"):
             setBrainBootStatus("Brain起動: QEMU起動中")
         case ("qemu", "ok"):

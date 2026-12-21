@@ -20,7 +20,14 @@
 #include <stdbool.h>
 
 bool jb_has_jit_entitlement(void);
-bool jb_can_allocate_jit(void);
+// Whether the running process really holds dynamic-codesigning
+// (queried from the kernel via SecTask), as opposed to the claim in
+// our own binary's signature, which is fake under LiveContainer.
+bool jb_has_real_jit_entitlement(void);
+// Whether a debugger is attached right now (P_TRACED) and whether
+// the process has ever been debugged (CS_DEBUGGED).
+bool jb_debugger_attached_now(void);
+bool jb_was_debugged(void);
 bool jb_has_usb_entitlement(void);
 bool jb_has_hypervisor(void);
 bool jb_has_container(void);

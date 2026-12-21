@@ -251,65 +251,63 @@ bool jb_has_jit_entitlement(void) {
 #endif
 }
 
-// Probe whether this process can actually allocate a split W^X JIT buffer,
-// mirroring alloc_code_gen_buffer_splitwx_vmremap() in QEMU's tcg/region.c
-// (anonymous mapping + mach_vm_remap mirror + RX mprotect) without executing
-// anything from it. The entitlement check above only reads our own binary's
-// (fake) signature, so under LiveContainer it can claim JIT while the host
-// process has none; this probe asks the kernel instead. Returns true when
-// JIT is not required (SE/macOS/simulator builds).
-#if !TARGET_OS_OSX && defined(WITH_JIT) && !TARGET_OS_SIMULATOR
-extern kern_return_t mach_vm_remap(vm_map_t target_task,
-                                   mach_vm_address_t *target_address,
-                                   mach_vm_size_t size,
-                                   mach_vm_offset_t mask,
-                                   int flags,
-                                   vm_map_t src_task,
-                                   mach_vm_address_t src_address,
-                                   boolean_t copy,
-                                   vm_prot_t *cur_protection,
-                                   vm_prot_t *max_protection,
-                                   vm_inherit_t inheritance);
-#endif
-
-bool jb_can_allocate_jit(void) {
-#if TARGET_OS_OSX || !defined(WITH_JIT) || TARGET_OS_SIMULATOR
+// The entitlement check above only reads our own binary's signature,
+// which is fake-signed in the IPA, so under LiveContainer it claims
+// dynamic-codesigning while the host process holds no such
+// entitlement. Ask the kernel about the running process instead
+// (SecTaskCreateFromSelf is SPI on iOS; same approach as
+// jb_has_usb_entitlement on macOS). split-wx selection follows this.
+bool jb_has_real_jit_entitlement(void) {
+#if TARGET_OS_OSX
     return true;
+#elif !defined(WITH_JIT)
+    return false;
 #else
-    const size_t size = 1024 * 1024;
-    int orig_prot = PROT_READ | PROT_WRITE;
-    if (@available(iOS 26, visionOS 26, *)) {
-        // iOS 26 with TXM requires the RX-first workaround QEMU uses
-        orig_prot = PROT_READ | PROT_EXEC;
-    }
-    void *buf_rw = mmap(NULL, size, orig_prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (buf_rw == MAP_FAILED) {
+    extern void *SecTaskCreateFromSelf(CFAllocatorRef);
+    extern CFTypeRef SecTaskCopyValueForEntitlement(void *, CFStringRef, CFErrorRef *);
+    void *task = SecTaskCreateFromSelf(kCFAllocatorDefault);
+    if (!task) {
         return false;
     }
-    mach_vm_address_t buf_rx = 0;
-    vm_prot_t cur_prot, max_prot;
-    kern_return_t ret = mach_vm_remap(mach_task_self(),
-                                      &buf_rx,
-                                      size,
-                                      0,
-                                      VM_FLAGS_ANYWHERE,
-                                      mach_task_self(),
-                                      (mach_vm_address_t)buf_rw,
-                                      false,
-                                      &cur_prot,
-                                      &max_prot,
-                                      VM_INHERIT_NONE);
-    if (ret != KERN_SUCCESS) {
-        munmap(buf_rw, size);
-        return false;
+    CFTypeRef value = SecTaskCopyValueForEntitlement(task, CFSTR("dynamic-codesigning"), NULL);
+    bool result = value && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue(value);
+    if (value) {
+        CFRelease(value);
     }
-    bool ok = mprotect((void *)buf_rx, size, PROT_READ | PROT_EXEC) == 0;
-    munmap((void *)buf_rx, size);
-    munmap(buf_rw, size);
-    return ok;
+    CFRelease(task);
+    return result;
 #endif
 }
 
+// Whether a debugger is attached at this moment (P_TRACED, the same
+// check QEMU's is_debugger_attached() uses before its brk #0x69
+// handshake). Allocating a split W^X buffer proves nothing on
+// iOS 26/TXM, where the execute permission can be silently stripped
+// until a debugger script (StikDebug legacy.js for UTM) prepares the
+// region, so this only reports attachment; it must not issue its
+// own brk #0x69, which would consume legacy.js's one response.
+bool jb_debugger_attached_now(void) {
+#if TARGET_OS_OSX || !defined(WITH_JIT)
+    return false;
+#else
+    int mib[4] = {CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()};
+    struct kinfo_proc info;
+    size_t size = sizeof(info);
+    info.kp_proc.p_flag = 0;
+    if (sysctl(mib, 4, &info, &size, NULL, 0) == -1) {
+        return false;
+    }
+    return (info.kp_proc.p_flag & P_TRACED) != 0;
+#endif
+}
+
+bool jb_was_debugged(void) {
+#if TARGET_OS_OSX || !defined(WITH_JIT)
+    return false;
+#else
+    return jb_has_debugger_attached(); // existing CS_DEBUGGED check
+#endif
+}
 
 #if TARGET_OS_OSX
 @import Security;
