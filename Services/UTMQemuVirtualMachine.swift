@@ -154,6 +154,9 @@ final class UTMQemuVirtualMachine: UTMSpiceVirtualMachine {
     }
     
     private var startTask: Task<Void, any Error>?
+
+    /// Set at the start of `_start`; gates Brain boot-diagnostics posts.
+    private var isBrainMachineForDiagnostics = false
     
     private var swtpm: UTMSWTPM?
     
@@ -300,6 +303,23 @@ extension UTMQemuVirtualMachine {
         return nil
     }
     
+    /// Post a Brain boot-diagnostics stage update for the small
+    /// on-screen status label (see VMSessionState on iOS). JIT build
+    /// only: the SE build boots on device and stays untouched. The
+    /// notification name and userInfo keys are the contract with the
+    /// iOS side; keep them in sync.
+    private func postBrainBootStage(_ stage: String, _ status: String, _ detail: String = "") {
+        #if WITH_JIT && (os(iOS) || os(visionOS))
+        guard isBrainMachineForDiagnostics else {
+            return
+        }
+        NotificationCenter.default.post(name: Notification.Name("BrainBootDiagnosticsStage"),
+                                        object: nil,
+                                        userInfo: ["stage": stage, "status": status, "detail": detail])
+        logger.info("Brain boot diagnostics: \(stage) \(status) \(detail)")
+        #endif
+    }
+
     /// Pad Brain SD/eMMC drive images to a power-of-two size.
     ///
     /// QEMU 10.0.12's sd_realize() requires SD/eMMC image sizes to be a
@@ -402,11 +422,14 @@ extension UTMQemuVirtualMachine {
             return
         }
         #if WITH_JIT && (os(iOS) || os(visionOS))
+        postBrainBootStage("jit", "running", "split-wxメモリ確保を試行中")
         let canAllocate = jb_can_allocate_jit()
         logger.info("Brain JIT check: split-wx allocation probe=\(canAllocate), entitlement claim=\(jb_has_jit_entitlement())")
         if !canAllocate {
+            postBrainBootStage("jit", "ng", "確保不可（JIT未有効化の可能性）。LiveContainerでJIT有効化、またはSE版を使用")
             throw UTMQemuVirtualMachineError.qemuError("JITが有効になっていないため、Brain（JIT版）を起動できません。LiveContainerでこのアプリのJITを有効化してから起動し直すか、JIT不要のSE版を使ってください。 / JIT is not enabled, so the Brain JIT build cannot start. Enable JIT for this app in LiveContainer and retry, or use the SE build, which needs no JIT.")
         }
+        postBrainBootStage("jit", "ok", "split-wx確保可能（entitlement主張=\(jb_has_jit_entitlement())）")
         #endif
     }
 
@@ -415,6 +438,9 @@ extension UTMQemuVirtualMachine {
         guard await isSupported else {
             throw UTMQemuVirtualMachineError.emulationNotSupported
         }
+
+        let diagnosticsTarget = await config.system.target
+        isBrainMachineForDiagnostics = diagnosticsTarget.isSharpBrainMachine
 
         // Brain on the JIT build: verify JIT is really usable before
         // spending minutes on a black screen (see checkBrainJitIfNeeded).
@@ -550,7 +576,14 @@ extension UTMQemuVirtualMachine {
         
         // start QEMU
         await qemuVM.setDelegate(self)
-        try await qemuVM.start(launcher: system, interface: interface)
+        postBrainBootStage("qemu", "running", "QEMUを起動中")
+        do {
+            try await qemuVM.start(launcher: system, interface: interface)
+        } catch {
+            postBrainBootStage("qemu", "ng", String(error.localizedDescription.prefix(160)))
+            throw error
+        }
+        postBrainBootStage("qemu", "ok", "QEMU起動処理が完了")
         let monitor = await monitor!
         try Task.checkCancellation()
         
@@ -585,7 +618,14 @@ extension UTMQemuVirtualMachine {
         try Task.checkCancellation()
         
         // continue VM boot
-        try await monitor.continueBoot()
+        postBrainBootStage("qmp", "running", "continueBootの応答待ち")
+        do {
+            try await monitor.continueBoot()
+        } catch {
+            postBrainBootStage("qmp", "ng", "continueBoot応答なし: \(String(error.localizedDescription.prefix(140)))")
+            throw error
+        }
+        postBrainBootStage("qmp", "ok", "continueBoot応答あり")
         
         // delete saved suspend state (user snapshots are preserved)
         if isSuspended {
