@@ -154,9 +154,6 @@ final class UTMQemuVirtualMachine: UTMSpiceVirtualMachine {
     }
     
     private var startTask: Task<Void, any Error>?
-
-    /// Set at the start of `_start`; gates Brain boot-diagnostics posts.
-    private var isBrainMachineForDiagnostics = false
     
     private var swtpm: UTMSWTPM?
     
@@ -303,133 +300,28 @@ extension UTMQemuVirtualMachine {
         return nil
     }
     
-    /// Post a Brain boot-diagnostics stage update for the small
-    /// on-screen status label (see VMSessionState on iOS). JIT build
-    /// only: the SE build boots on device and stays untouched. The
-    /// notification name and userInfo keys are the contract with the
-    /// iOS side; keep them in sync.
-    private func postBrainBootStage(_ stage: String, _ status: String, _ detail: String = "") {
+    /// Fail fast with a readable message when JIT cannot be prepared.
+    ///
+    /// On iOS 26+ (TXM) QEMU's split W^X region only becomes
+    /// executable when a debugger script prepares it at VM start
+    /// (brk #0x69); for UTM that is StikDebug's legacy.js, selected
+    /// in LiveContainer as the JIT launch Script. Without a debugger
+    /// attached at that moment QEMU silently skips the handshake and
+    /// the guest faults on an unprepared region (black screen / RPC
+    /// timeout). Allocating a split W^X buffer here would prove
+    /// nothing (the syscalls succeed even when execute permission is
+    /// stripped) and issuing our own brk would consume legacy.js's
+    /// one response, so only check attachment and the real
+    /// entitlement. The SE build (TCTI) needs no JIT and skips this.
+    private func checkJitIfNeeded() async throws {
         #if WITH_JIT && (os(iOS) || os(visionOS))
-        guard isBrainMachineForDiagnostics else {
-            return
+        let attached = jb_debugger_attached_now()
+        let debugged = jb_was_debugged()
+        let entitled = jb_has_real_jit_entitlement()
+        logger.info("JIT check: debuggerAttached=\(attached), wasDebugged=\(debugged), realEntitlement=\(entitled)")
+        if #available(iOS 26, visionOS 26, *), !entitled, !attached {
+            throw UTMQemuVirtualMachineError.qemuError("JITの準備ができていません。LiveContainerでこのアプリのLaunch with JITを有効にし、JIT launch Scriptにlegacy.jsを選択して、アプリを起動し直してからすぐにVMを起動してください（StikDebugとLocalDevVPNを起動したままにしてください）。JIT不要のSE版も使えます。 / JIT is not prepared. In LiveContainer, enable Launch with JIT for this app, select legacy.js as the JIT launch Script, relaunch the app, and start the VM promptly while StikDebug and LocalDevVPN stay running. The SE build needs no JIT.")
         }
-        NotificationCenter.default.post(name: Notification.Name("BrainBootDiagnosticsStage"),
-                                        object: nil,
-                                        userInfo: ["stage": stage, "status": status, "detail": detail])
-        logger.info("Brain boot diagnostics: \(stage) \(status) \(detail)")
-        #endif
-    }
-
-    /// Pad Brain SD/eMMC drive images to a power-of-two size.
-    ///
-    /// QEMU 10.0.12's sd_realize() requires SD/eMMC image sizes to be a
-    /// power of two and exits immediately otherwise, which surfaced on
-    /// device only as a SPICE connection error. The Brain eMMC release
-    /// image is 6.15 GiB, so grow bundle-internal images (sparse) to
-    /// the next power of two, then re-read the size to verify.
-    ///
-    /// External (removable) Brain drives cannot be fixed by padding:
-    /// QEMU starts them on an empty placeholder and the SD capacity is
-    /// fixed at reset from that 0-byte image, so the guest sees a
-    /// 0-capacity eMMC and stops before the logo with a black screen.
-    /// Refuse to start in that configuration and say how to fix it
-    /// instead of silently skipping. Every skip is logged with a reason.
-    private func padBrainDriveImagesIfNeeded() async throws {
-        let target = await config.system.target
-        guard target.isSharpBrainMachine else {
-            return
-        }
-        var sdIndex = 0
-        for drive in await config.drives {
-            guard drive.imageType == .disk || drive.imageType == .cd else {
-                logger.info("Brain drive pad: skipping non-disk drive (type \(drive.imageType.rawValue))")
-                continue
-            }
-            let index = sdIndex
-            sdIndex += 1
-            guard !drive.isExternal, let imageURL = drive.imageURL else {
-                if index == 0 {
-                    throw UTMQemuVirtualMachineError.qemuError("BrainのeMMCが外部／リムーバブルドライブになっています。この構成ではQEMUが容量0のeMMCとして起動し、画面が真っ黒のままロゴが出ません。eMMCイメージをVMバンドル内に取り込み直す（Removableをオフにして内部ドライブにする）か、内部ドライブとして新規作成してイメージを置き換えてください。 / Brain eMMC is an external/removable drive. QEMU would start it with 0 capacity and the guest stops on a black screen before the logo. Import the eMMC image inside the VM bundle (turn Removable off) instead.")
-                }
-                logger.warning("Brain drive pad: skipping external drive at SD index \(index); QEMU fixes its capacity from the empty placeholder at reset, so it will appear as 0 capacity. Make it an internal drive to use it.")
-                continue
-            }
-            let size: UInt64
-            do {
-                let attributes = try FileManager.default.attributesOfItem(atPath: imageURL.path)
-                guard let value = (attributes[.size] as? NSNumber)?.uint64Value else {
-                    throw UTMQemuVirtualMachineError.qemuError("Brain drive image size could not be read: \(imageURL.path)")
-                }
-                size = value
-            } catch let error as UTMQemuVirtualMachineError {
-                if index == 0 { throw error }
-                logger.warning("Brain drive pad: skipping SD index \(index): \(error.localizedDescription)")
-                continue
-            } catch {
-                if index == 0 {
-                    throw UTMQemuVirtualMachineError.qemuError("BrainのeMMCイメージが読めません: \(imageURL.lastPathComponent) (\(error.localizedDescription)) / Could not read the Brain eMMC image at \(imageURL.path): \(error.localizedDescription)")
-                }
-                logger.warning("Brain drive pad: skipping SD index \(index) \(imageURL.lastPathComponent): \(error.localizedDescription)")
-                continue
-            }
-            if size == 0 {
-                if index == 0 {
-                    throw UTMQemuVirtualMachineError.qemuError("BrainのeMMCイメージが0バイトです: \(imageURL.lastPathComponent)。イメージを取り込み直してください。 / Brain eMMC image is empty (0 bytes): \(imageURL.path). Re-import the image inside the VM bundle.")
-                }
-                logger.warning("Brain drive pad: skipping empty drive at SD index \(index) \(imageURL.lastPathComponent)")
-                continue
-            }
-            if size & (size - 1) == 0 {
-                logger.info("Brain drive pad: \(imageURL.lastPathComponent) already power-of-two (\(size) bytes), no padding needed")
-                continue
-            }
-            var padded: UInt64 = 1
-            while padded < size {
-                padded <<= 1
-            }
-            if drive.isReadOnly {
-                throw UTMQemuVirtualMachineError.qemuError("Brainドライブ \(imageURL.lastPathComponent) は読み取り専用で、QEMUのSDサイズ検査を通すため \(size) から \(padded) バイトへの拡張が必要です。読み取り専用をオフにしてください。 / Brain drive \(imageURL.lastPathComponent) is read-only but must grow from \(size) to \(padded) bytes for QEMU's SD size check. Turn Read Only off.")
-            }
-            logger.info("Padding Brain drive image \(imageURL.lastPathComponent) from \(size) to \(padded) bytes for QEMU SD size check")
-            do {
-                let handle = try FileHandle(forWritingTo: imageURL)
-                defer { try? handle.close() }
-                try handle.truncate(atOffset: padded)
-            } catch {
-                throw UTMQemuVirtualMachineError.qemuError("Brainドライブ \(imageURL.lastPathComponent) を \(size) から \(padded) バイトへ拡張できませんでした: \(error.localizedDescription)。空き容量と書き込み権限を確認してください。 / Could not pad Brain drive \(imageURL.path) from \(size) to \(padded) bytes: \(error.localizedDescription). Check free space and write permission.")
-            }
-            // Verify: a truncate that reports success but leaves the file
-            // short (file provider, read-only bundle) must not reach QEMU.
-            let verified = (try? FileManager.default.attributesOfItem(atPath: imageURL.path))?[.size] as? NSNumber
-            guard verified?.uint64Value == padded else {
-                throw UTMQemuVirtualMachineError.qemuError("Brainドライブ \(imageURL.lastPathComponent) の拡張後のサイズが \(padded) バイトになっていません（実際: \(verified?.uint64Value ?? 0)）。バンドルが書き込み可能か確認してください。 / Brain drive \(imageURL.path) is \(verified?.uint64Value ?? 0) bytes after padding, expected \(padded). Check that the VM bundle is writable.")
-            }
-            logger.info("Brain drive pad: verified \(imageURL.lastPathComponent) is now \(padded) bytes")
-        }
-    }
-
-    /// Fail fast with a readable message when JIT is not actually usable.
-    ///
-    /// The fake-signed IPA claims dynamic-codesigning, so the entitlement
-    /// check reports JIT even under LiveContainer where the host process
-    /// has none and JIT must come from a debugger. Starting anyway left a
-    /// black screen and an unreadable RPC timeout. Probe the kernel with
-    /// the same split W^X allocation QEMU will perform; the SE build
-    /// (TCTI) needs no JIT and skips this entirely.
-    private func checkBrainJitIfNeeded() async throws {
-        let target = await config.system.target
-        guard target.isSharpBrainMachine else {
-            return
-        }
-        #if WITH_JIT && (os(iOS) || os(visionOS))
-        postBrainBootStage("jit", "running", "split-wxメモリ確保を試行中")
-        let canAllocate = jb_can_allocate_jit()
-        logger.info("Brain JIT check: split-wx allocation probe=\(canAllocate), entitlement claim=\(jb_has_jit_entitlement())")
-        if !canAllocate {
-            postBrainBootStage("jit", "ng", "確保不可（JIT未有効化の可能性）。LiveContainerでJIT有効化、またはSE版を使用")
-            throw UTMQemuVirtualMachineError.qemuError("JITが有効になっていないため、Brain（JIT版）を起動できません。LiveContainerでこのアプリのJITを有効化してから起動し直すか、JIT不要のSE版を使ってください。 / JIT is not enabled, so the Brain JIT build cannot start. Enable JIT for this app in LiveContainer and retry, or use the SE build, which needs no JIT.")
-        }
-        postBrainBootStage("jit", "ok", "split-wx確保可能（entitlement主張=\(jb_has_jit_entitlement())）")
         #endif
     }
 
@@ -439,12 +331,9 @@ extension UTMQemuVirtualMachine {
             throw UTMQemuVirtualMachineError.emulationNotSupported
         }
 
-        let diagnosticsTarget = await config.system.target
-        isBrainMachineForDiagnostics = diagnosticsTarget.isSharpBrainMachine
-
-        // Brain on the JIT build: verify JIT is really usable before
-        // spending minutes on a black screen (see checkBrainJitIfNeeded).
-        try await checkBrainJitIfNeeded()
+        // On the JIT build, verify JIT is really usable before spending
+        // minutes on a black screen (see checkJitIfNeeded).
+        try await checkJitIfNeeded()
 
         // create QEMU resource cache if needed
         try await ensureQemuResourceCacheUpToDate()
@@ -506,17 +395,7 @@ extension UTMQemuVirtualMachine {
             try await accessShortcut()
             try Task.checkCancellation()
         }
-
-        // The bundled QEMU 10.0.12 SD/eMMC model rejects any image whose
-        // size is not a power of two ("Invalid SD card size"), but the
-        // distributed Brain eMMC image is 6,605,935,104 bytes (6.15 GiB,
-        // trailing unused area trimmed). Pad Brain drive images in the VM
-        // bundle up to the next power of two before QEMU sees them.
-        // Growing only; never truncates. This runs after accessShortcut()
-        // so a shortcut bundle's access grant is in place first.
-        try await padBrainDriveImagesIfNeeded()
-        try Task.checkCancellation()
-
+        
         var options = UTMSpiceIOOptions()
         if await !config.sound.isEmpty {
             options.insert(.hasAudio)
@@ -576,14 +455,7 @@ extension UTMQemuVirtualMachine {
         
         // start QEMU
         await qemuVM.setDelegate(self)
-        postBrainBootStage("qemu", "running", "QEMUを起動中")
-        do {
-            try await qemuVM.start(launcher: system, interface: interface)
-        } catch {
-            postBrainBootStage("qemu", "ng", String(error.localizedDescription.prefix(160)))
-            throw error
-        }
-        postBrainBootStage("qemu", "ok", "QEMU起動処理が完了")
+        try await qemuVM.start(launcher: system, interface: interface)
         let monitor = await monitor!
         try Task.checkCancellation()
         
@@ -618,14 +490,7 @@ extension UTMQemuVirtualMachine {
         try Task.checkCancellation()
         
         // continue VM boot
-        postBrainBootStage("qmp", "running", "continueBootの応答待ち")
-        do {
-            try await monitor.continueBoot()
-        } catch {
-            postBrainBootStage("qmp", "ng", "continueBoot応答なし: \(String(error.localizedDescription.prefix(140)))")
-            throw error
-        }
-        postBrainBootStage("qmp", "ok", "continueBoot応答あり")
+        try await monitor.continueBoot()
         
         // delete saved suspend state (user snapshots are preserved)
         if isSuspended {

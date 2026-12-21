@@ -105,27 +105,6 @@ struct VMWindowView: View {
                 VMToolbarView(state: $state)
             }
             #endif
-            if let brainBootStatusText = session.brainBootStatusText {
-                // Brain boot diagnostics: one non-interactive line, so
-                // it never blocks touch input to the guest.
-                VStack {
-                    HStack {
-                        Text(brainBootStatusText)
-                            .font(.system(size: 12))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Color.black.opacity(0.6))
-                            .clipShape(RoundedRectangle(cornerRadius: 6))
-                        Spacer()
-                    }
-                    Spacer()
-                }
-                .padding(.top, 56)
-                .padding(.leading, 8)
-                .padding(.trailing, 8)
-                .allowsHitTesting(false)
-            }
         }
         .modifier(VMToolbarOrnamentModifier(state: $state))
         .statusBarHidden(true)

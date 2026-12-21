@@ -5126,13 +5126,13 @@ enum QEMUTarget_arm: String, CaseIterable, QEMUTarget {
     case supermicro_x11spi_bmc = "supermicro-x11spi-bmc"
     case xilinx_zynq_a9 = "xilinx-zynq-a9"
     case cubieboard
-    // Hand-added for the SHARP Brain PoC (docs-brain/): const-gen.py needs all
-    // 29 targets, which the arm-only Brain build does not produce, so the
-    // Brain machines (and brain-lcdif / mxs-saif below) are maintained by
-    // hand here until a full-target build can regenerate this file.
+    // Hand-added for the SHARP Brain SH6 platform (docs-brain/): const-gen.py
+    // needs all 29 targets, which the arm-only build does not produce, so
+    // this machine (and brain-lcdif / mxs-saif below) is maintained by hand
+    // here until a full-target build can regenerate this file. Other Brain
+    // lineages get their own machine when they are implemented; models on
+    // the SH6 platform (PW-SH6/PW-AJ1/PW-AJ2) share this one.
     case pw_sh6 = "pw-sh6"
-    case pw_aj2 = "pw-aj2"
-    case pw_aj1 = "pw-aj1"
     case none
 
     static var `default`: QEMUTarget_arm {
@@ -5246,9 +5246,7 @@ enum QEMUTarget_arm: String, CaseIterable, QEMUTarget {
         case .supermicro_x11spi_bmc: return "Supermicro X11 SPI BMC (ARM1176) (supermicro-x11spi-bmc)"
         case .xilinx_zynq_a9: return "Xilinx Zynq 7000 Platform Baseboard for Cortex-A9 (xilinx-zynq-a9)"
         case .cubieboard: return "cubietech cubieboard (Cortex-A8) (cubieboard)"
-        case .pw_sh6: return "SHARP Brain (i.MX28) (pw-sh6)"
-        case .pw_aj2: return "SHARP Brain (i.MX28) (pw-aj2)"
-        case .pw_aj1: return "SHARP Brain (i.MX28) (pw-aj1)"
+        case .pw_sh6: return "SHARP Brain SH6 (i.MX28) (pw-sh6)"
         case .none: return "empty machine (none)"
         }
     }

@@ -838,12 +838,7 @@ import Virtualization // for getting network interfaces
     }
     
     @QEMUArgumentBuilder private func driveArgument(for drive: UTMQemuConfigurationDrive, busInterfaceMap: inout [String: Int], disableBootIndex: Bool = false) -> [QEMUArgument] {
-        // Brain machines only wire drives to the SD controller (eMMC at
-        // index 0, microSD at index 1). A config created from another
-        // template can carry e.g. MTD, which QEMU rejects at startup
-        // ("machine type does not support if=mtd"), so force SD here
-        // regardless of what the config or the UI picker says.
-        let driveInterface = system.target.isSharpBrainMachine ? QEMUDriveInterface.sd : drive.interface
+        let driveInterface = drive.interface
         let isRemovable = drive.imageType == .cd || drive.isExternal
         let isCd = drive.imageType == .cd && driveInterface != .floppy
         var bootindex = busInterfaceMap["boot", default: 0]
@@ -965,10 +960,11 @@ import Virtualization // for getting network interfaces
             }
         } else {
             realInterface = driveInterface
-            if driveInterface == .sd {
+            if driveInterface == .sd && system.target.isSharpBrainMachine {
                 // Brain wires eMMC to SD index 0 and microSD to index 1, so
                 // the index must be explicit rather than left to the order
-                // QEMU happens to assign drives in
+                // QEMU happens to assign drives in. Other machines keep the
+                // original argument shape.
                 sdIndex = busindex
                 busindex += 1
             }
@@ -1011,7 +1007,7 @@ import Virtualization // for getting network interfaces
             "file.filename="
             placeholderUrl
         }
-        if (drive.isReadOnly && !system.target.isSharpBrainMachine) || isCd {
+        if drive.isReadOnly || isCd {
             if drive.imageURL != nil {
                 "file.locking=off"
             }
