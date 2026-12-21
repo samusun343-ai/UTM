@@ -16,14 +16,16 @@
 
 import UIKit
 
-/// In-app keyboard for SHARP Brain machines (pw-sh6/pw-aj2/pw-aj1), used in place of the
+/// In-app keyboard for the SHARP Brain SH6 platform (pw-sh6), used in place of the
 /// system software keyboard, which cannot send the Brain's dedicated keys.
 ///
-/// Two layouts can be switched from the bar at the top and the choice is kept in
-/// `UserDefaults`:
+/// Three choices can be switched from the bar at the top and the choice is kept in
+/// `UserDefaults` (Brain by default):
 /// - Brain: the layout of the real device (function row, QWERTY with digit subscripts,
 ///   記号/シフト/音声/戻る/決定 and friends).
 /// - PC: a conventional PC keyboard (Esc, F1-F12, Tab, Ctrl/Alt/Shift, arrows, symbols).
+/// - UTM: UTM's original keyboard (system keyboard plus the accessory row), restored
+///   by the display controller; its accessory row carries a Brain button to come back.
 ///
 /// Keys are sent as PS/2 scan codes through the same path as the existing keyboard
 /// accessory row (`VMDisplayMetalViewController.sendExtendedKey`), so they reach the
@@ -38,6 +40,7 @@ import UIKit
     enum Style: String {
         case brain
         case pc
+        case utm
     }
 
     private enum KeyKind {
@@ -194,12 +197,12 @@ import UIKit
         self.target = target
         let saved = UserDefaults.standard.string(forKey: Self.styleDefaultsKey)
         style = Style(rawValue: saved ?? "") ?? .brain
-        segmentedControl = UISegmentedControl(items: ["Brain", "PC"])
+        segmentedControl = UISegmentedControl(items: ["Brain", "PC", "UTM"])
         super.init(frame: .zero, inputViewStyle: .keyboard)
         allowsSelfSizing = true
         translatesAutoresizingMaskIntoConstraints = false
 
-        segmentedControl.selectedSegmentIndex = style == .brain ? 0 : 1
+        segmentedControl.selectedSegmentIndex = style == .brain ? 0 : (style == .pc ? 1 : 2)
         segmentedControl.accessibilityLabel = "Keyboard Style"
         segmentedControl.addTarget(self, action: #selector(styleChanged(_:)), for: .valueChanged)
         addSubview(segmentedControl)
@@ -273,7 +276,7 @@ import UIKit
             heightConstraint.constant = totalHeight
         }
 
-        let segmentWidth: CGFloat = 150
+        let segmentWidth: CGFloat = 210
         segmentedControl.frame = CGRect(x: Self.padding, y: 4, width: segmentWidth, height: Self.topBarHeight - 8)
         for tag in [1, 2] {
             guard let button = viewWithTag(tag) else { continue }
@@ -322,8 +325,14 @@ import UIKit
 
     @objc private func styleChanged(_ sender: UISegmentedControl) {
         releaseAllKeys()
-        style = sender.selectedSegmentIndex == 0 ? .brain : .pc
+        style = sender.selectedSegmentIndex == 0 ? .brain : (sender.selectedSegmentIndex == 1 ? .pc : .utm)
         UserDefaults.standard.set(style.rawValue, forKey: Self.styleDefaultsKey)
+        if style == .utm {
+            // Hand back to UTM's original keyboard; the display controller
+            // restores the system keyboard and accessory row.
+            target?.brainKeyboardDidSelectUTMStyle()
+            return
+        }
         lastUnit = 0
         rebuildKeys()
         invalidateIntrinsicContentSize()

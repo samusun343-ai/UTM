@@ -16,8 +16,6 @@
 
 import Foundation
 import AVFAudio
-import Combine
-import CoreGraphics
 import SwiftUI
 
 /// Represents the UI state for a single VM session.
@@ -83,16 +81,6 @@ import SwiftUI
 
     @Published var isDynamicResolutionSupported: Bool = false
 
-    // Brain boot diagnostics label (JIT build, Brain machines only)
-    @Published var brainBootStatusText: String?
-
-    private var brainBootCancellable: AnyCancellable?
-    private var brainBootProbeTask: Task<Void, Never>?
-    private var brainBootBaseStatusText: String?
-    private var brainBootStartDate: Date?
-    private var brainBootActive: Bool = false
-    private var brainBootFrameOk: Bool = false
-
     private var hasAutosave: Bool = false
 
     private var backgroundTask: UIBackgroundTaskIdentifier?
@@ -102,18 +90,6 @@ import SwiftUI
         super.init()
         vm.delegate = self
         vm.ioServiceDelegate = self
-        // Stage updates posted by UTMQemuVirtualMachine.
-        brainBootCancellable = NotificationCenter.default.publisher(for: .brainBootDiagnosticsStage)
-            .sink { [weak self] notification in
-                guard let stage = notification.userInfo?["stage"] as? String,
-                      let status = notification.userInfo?["status"] as? String else {
-                    return
-                }
-                let detail = notification.userInfo?["detail"] as? String ?? ""
-                Task { @MainActor [weak self] in
-                    self?.applyBrainBootStage(stage, status: status, detail: detail)
-                }
-            }
     }
 
     func newWindow() -> GlobalWindowID {
@@ -175,7 +151,6 @@ extension VMSessionState: UTMVirtualMachineDelegate {
     nonisolated func virtualMachine(_ vm: any UTMVirtualMachine, didTransitionToState state: UTMVirtualMachineState) {
         Task { @MainActor in
             vmState = state
-            brainBootStateChanged(state)
             if state == .stopped {
                 #if WITH_USB
                 clearDevices()
@@ -468,10 +443,6 @@ extension VMSessionState {
             logger.warning("Error starting audio session: \(error.localizedDescription)")
         }
         Self.allActiveSessions[id] = self
-        if vm.state != .paused {
-            // Reset before the VM starts so no stage post is missed.
-            resetBrainBootDiagnostics()
-        }
         showWindow()
         if vm.state == .paused {
             vm.requestVmResume()
@@ -640,216 +611,7 @@ extension VMSessionState {
     }
 }
 
-// MARK: - Brain boot diagnostics
-
-/// Small on-screen status label for Brain machines on the JIT build
-/// (the SE build boots on device and is left alone). Stage updates
-/// arrive by notification from UTMQemuVirtualMachine (JIT probe,
-/// QEMU start, QMP continueBoot); a periodic SPICE-canvas screenshot
-/// probe adds the first-frame stage, measuring the non-black ratio
-/// while bypassing the Metal renderer. So a stuck label names the
-/// stopped stage, a black canvas points at the guest/SPICE delivery,
-/// and "label gone but screen black" points at the renderer or
-/// viewport. The label is non-interactive and hides itself a few
-/// seconds after the first non-black frame.
-extension VMSessionState {
-    #if WITH_JIT
-    private var isBrainMachine: Bool {
-        qemuConfig.system.target.isSharpBrainMachine
-    }
-    #endif
-
-    private func resetBrainBootDiagnostics() {
-        #if WITH_JIT
-        guard isBrainMachine else {
-            return
-        }
-        brainBootStartDate = Date()
-        brainBootActive = true
-        brainBootFrameOk = false
-        setBrainBootStatus("Brain起動: JIT確認待ち")
-        startBrainBootProbeLoop()
-        #endif
-    }
-
-    private func brainBootStateChanged(_ state: UTMVirtualMachineState) {
-        #if WITH_JIT
-        guard isBrainMachine else {
-            return
-        }
-        switch state {
-        case .starting:
-            // Covers start paths that bypass VMSessionState.start()
-            // (window Start button, displayDidAppear).
-            if !brainBootActive {
-                resetBrainBootDiagnostics()
-            }
-        case .started:
-            if !brainBootActive {
-                resetBrainBootDiagnostics()
-            }
-            if !brainBootFrameOk {
-                setBrainBootStatus("Brain起動: 初回フレーム待ち")
-            }
-        case .stopped:
-            brainBootActive = false
-            brainBootProbeTask?.cancel()
-            brainBootProbeTask = nil
-            // Keep the label: if an error alert is holding the window
-            // open, the stopped stage stays readable next to it.
-        default:
-            break
-        }
-        #endif
-    }
-
-    private func applyBrainBootStage(_ stage: String, status: String, detail: String) {
-        #if WITH_JIT
-        guard isBrainMachine else {
-            return
-        }
-        if !brainBootActive {
-            // A stage post can beat the .starting transition when the
-            // start path bypassed VMSessionState.start().
-            resetBrainBootDiagnostics()
-        }
-        switch (stage, status) {
-        case ("jit", "running"):
-            setBrainBootStatus("Brain起動: JIT確認中（デバッガ接続を確認）")
-        case ("jit", "ok"):
-            setBrainBootStatus("Brain起動: JIT OK（デバッガ接続/実entitlement）・QEMU起動待ち")
-        case ("jit", "ng"):
-            setBrainBootStatus("Brain起動: JIT NG（デバッガ未接続。legacy.js選択／SE版）")
-        case ("qemu", "running"):
-            setBrainBootStatus("Brain起動: QEMU起動中")
-        case ("qemu", "ok"):
-            setBrainBootStatus("Brain起動: QEMU起動OK・QMP応答待ち")
-        case ("qemu", "ng"):
-            setBrainBootStatus("Brain起動: QEMU起動NG: \(detail)")
-        case ("qmp", "running"):
-            setBrainBootStatus("Brain起動: QMP応答待ち（continueBoot）")
-        case ("qmp", "ok"):
-            setBrainBootStatus("Brain起動: QMP応答OK・初回フレーム待ち")
-        case ("qmp", "ng"):
-            setBrainBootStatus("Brain起動: QMP応答NG: \(detail)")
-        default:
-            break
-        }
-        #endif
-    }
-
-    #if WITH_JIT
-    private func setBrainBootStatus(_ text: String) {
-        brainBootBaseStatusText = text
-        updateBrainBootStatusText()
-    }
-
-    private func updateBrainBootStatusText() {
-        guard let base = brainBootBaseStatusText else {
-            brainBootStatusText = nil
-            return
-        }
-        if brainBootFrameOk {
-            brainBootStatusText = base
-        } else if let startDate = brainBootStartDate {
-            brainBootStatusText = "\(base)（経過\(Int(Date().timeIntervalSince(startDate)))秒）"
-        } else {
-            brainBootStatusText = base
-        }
-    }
-
-    private func startBrainBootProbeLoop() {
-        brainBootProbeTask?.cancel()
-        brainBootProbeTask = Task { [weak self] in
-            var tick = 0
-            while !Task.isCancelled {
-                guard let self = self else {
-                    return
-                }
-                self.updateBrainBootStatusText()
-                if tick % 2 == 0 {
-                    await self.probeBrainBootFrame()
-                }
-                if self.brainBootFrameOk {
-                    try? await Task.sleep(nanoseconds: 3 * NSEC_PER_SEC)
-                    if !Task.isCancelled {
-                        self.brainBootStatusText = nil
-                        self.brainBootBaseStatusText = nil
-                    }
-                    return
-                }
-                tick += 1
-                try? await Task.sleep(nanoseconds: NSEC_PER_SEC)
-            }
-        }
-    }
-
-    /// Screenshot the SPICE canvas (not the Metal view) and measure
-    /// how much of it is non-black.
-    private func probeBrainBootFrame() async {
-        guard brainBootActive, !brainBootFrameOk, vmState == .started else {
-            return
-        }
-        guard let ioService = vm.ioService else {
-            setBrainBootStatus("Brain起動: 初回フレーム待ち（SPICE未接続）")
-            return
-        }
-        guard let screenshot = await ioService.screenshot(),
-              let cgImage = screenshot.image.cgImage,
-              let measurement = Self.measureNonBlackRatio(cgImage) else {
-            setBrainBootStatus("Brain起動: 初回フレーム待ち（canvas取得不可）")
-            return
-        }
-        let percent = measurement.ratio * 100
-        if measurement.ratio > 0.001 {
-            brainBootFrameOk = true
-            setBrainBootStatus(String(format: "Brain起動: フレーム受信OK（非黒%.1f%%・%d×%d）",
-                                      percent, cgImage.width, cgImage.height))
-        } else {
-            setBrainBootStatus(String(format: "Brain起動: 初回フレーム待ち（canvas真っ黒・非黒%.1f%%・最大輝度%d）",
-                                      percent, measurement.maxBrightness))
-        }
-    }
-
-    /// Downscale to a small bitmap and count pixels brighter than a
-    /// near-black threshold. Returns nil if the bitmap cannot be made.
-    private static func measureNonBlackRatio(_ cgImage: CGImage) -> (ratio: Double, maxBrightness: Int)? {
-        let width = 128
-        let height = min(128, max(1, 128 * cgImage.height / max(1, cgImage.width)))
-        let bytesPerRow = width * 4
-        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bytesPerRow * height)
-        defer { buffer.deallocate() }
-        guard let context = CGContext(data: buffer,
-                                      width: width,
-                                      height: height,
-                                      bitsPerComponent: 8,
-                                      bytesPerRow: bytesPerRow,
-                                      space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
-            return nil
-        }
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: width, height: height))
-        var nonBlack = 0
-        var maxBrightness: UInt8 = 0
-        for offset in stride(from: 0, to: bytesPerRow * height, by: 4) {
-            let brightness = max(buffer[offset], buffer[offset + 1], buffer[offset + 2])
-            if brightness > maxBrightness {
-                maxBrightness = brightness
-            }
-            if brightness > 16 {
-                nonBlack += 1
-            }
-        }
-        return (Double(nonBlack) / Double(width * height), Int(maxBrightness))
-    }
-    #endif
-}
-
 extension Notification.Name {
     static let vmSessionCreated = Self("VMSessionCreated")
     static let vmSessionEnded = Self("VMSessionEnded")
-    /// Brain boot-diagnostics stage post; the literal name and the
-    /// userInfo keys ("stage"/"status"/"detail") are shared with
-    /// UTMQemuVirtualMachine.
-    static let brainBootDiagnosticsStage = Self("BrainBootDiagnosticsStage")
 }

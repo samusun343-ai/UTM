@@ -189,7 +189,7 @@ extension VMWindowState {
         let window = registryEntry.windowSettings[id] ?? UTMRegistryEntry.Window()
         // Do not restore a persisted scale/origin that cannot show the
         // guest (0, infinite, or far off-screen from an earlier session).
-        displayScale = (window.scale.isFinite && window.scale >= 0.05 && window.scale <= 20) ? window.scale : 1.0
+        displayScale = (window.scale.isFinite && window.scale > 0) ? window.scale : 1.0
         #if os(visionOS)
         isDisplayZoomLocked = true
         #else

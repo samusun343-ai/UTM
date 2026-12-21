@@ -39,7 +39,9 @@ static const NSInteger kResizeTimeoutSecs = 5;
 @property (nonatomic) BOOL ignoreNextResize;
 #if !TARGET_OS_VISION
 @property (nonatomic, nullable) VMBrainKeyboardView *brainKeyboardView;
+@property (nonatomic, nullable) UIButton *brainKeyboardReturnButton;
 - (void)installBrainKeyboardIfNeeded;
+- (void)installBrainKeyboardReturnButtonIfNeeded;
 #endif
 
 @end
@@ -205,15 +207,77 @@ static const NSInteger kResizeTimeoutSecs = 5;
 /// UTM port there is no deck accessory to suppress; clearing inputAccessoryView is
 /// enough because the Brain keyboard carries its own top bar.)
 - (void)installBrainKeyboardIfNeeded {
-    if (self.brainKeyboardView || !self.delegate.qemuIsSharpBrainMachine) {
+    if (!self.delegate.qemuIsSharpBrainMachine) {
         return;
     }
-    self.brainKeyboardView = [[VMBrainKeyboardView alloc] initWithTarget:self];
+    // The Brain/PC/UTM choice is kept in UserDefaults by VMBrainKeyboardView;
+    // "utm" means UTM's original keyboard (system keyboard + accessory row).
+    if ([[NSUserDefaults standardUserDefaults] stringForKey:@"BrainKeyboardStyle"] != nil &&
+        [[[NSUserDefaults standardUserDefaults] stringForKey:@"BrainKeyboardStyle"] isEqualToString:@"utm"]) {
+        [self brainKeyboardDidSelectUTMStyle];
+        return;
+    }
+    if (!self.brainKeyboardView) {
+        self.brainKeyboardView = [[VMBrainKeyboardView alloc] initWithTarget:self];
+    }
     self.keyboardView.customInputView = self.brainKeyboardView;
     self.keyboardView.inputAccessoryView = nil;
     if (self.keyboardView.isFirstResponder) {
         [self.keyboardView reloadInputViews];
     }
+}
+
+/// Restore UTM's original keyboard for Brain machines, with a Brain button
+/// on the accessory row to switch back.
+- (void)brainKeyboardDidSelectUTMStyle {
+    [self.brainKeyboardView releaseAllKeys];
+    self.keyboardView.customInputView = nil;
+    self.keyboardView.inputAccessoryView = self.inputAccessoryView;
+    [self installBrainKeyboardReturnButtonIfNeeded];
+    if (self.keyboardView.isFirstResponder) {
+        [self.keyboardView reloadInputViews];
+    }
+}
+
+- (void)installBrainKeyboardReturnButtonIfNeeded {
+    if (self.brainKeyboardReturnButton || !self.inputAccessoryView) {
+        return;
+    }
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:@"Brain" forState:UIControlStateNormal];
+    button.accessibilityLabel = @"Brain Keyboard";
+    button.backgroundColor = [UIColor systemBackgroundColor];
+    button.layer.cornerRadius = 6;
+    button.translatesAutoresizingMaskIntoConstraints = NO;
+    [button addTarget:self action:@selector(brainKeyboardReturnPressed:) forControlEvents:UIControlEventTouchUpInside];
+    [self.inputAccessoryView addSubview:button];
+    self.brainKeyboardReturnButton = button;
+    // Anchor left of the accessory row's Paste button when it can be found,
+    // otherwise to the trailing edge.
+    UIView *pasteButton = nil;
+    for (UIView *subview in self.inputAccessoryView.subviews) {
+        if ([subview.accessibilityLabel isEqualToString:@"Paste"]) {
+            pasteButton = subview;
+            break;
+        }
+    }
+    NSLayoutConstraint *trailing = pasteButton
+        ? [button.trailingAnchor constraintEqualToAnchor:pasteButton.leadingAnchor constant:-8]
+        : [button.trailingAnchor constraintEqualToAnchor:self.inputAccessoryView.trailingAnchor constant:-8];
+    NSLayoutConstraint *centerY = pasteButton
+        ? [button.centerYAnchor constraintEqualToAnchor:pasteButton.centerYAnchor]
+        : [button.centerYAnchor constraintEqualToAnchor:self.inputAccessoryView.centerYAnchor];
+    [NSLayoutConstraint activateConstraints:@[
+        trailing,
+        centerY,
+        [button.widthAnchor constraintEqualToConstant:54],
+        [button.heightAnchor constraintEqualToConstant:30],
+    ]];
+}
+
+- (void)brainKeyboardReturnPressed:(UIButton *)sender {
+    [[NSUserDefaults standardUserDefaults] setObject:@"brain" forKey:@"BrainKeyboardStyle"];
+    [self installBrainKeyboardIfNeeded];
 }
 #endif
 

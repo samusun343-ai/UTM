@@ -97,6 +97,18 @@ final class UTMQemuConfiguration: UTMConfiguration {
         _networks = try values.decode([UTMQemuConfigurationNetwork].self, forKey: .networks)
         _serials = try values.decode([UTMQemuConfigurationSerial].self, forKey: .serials)
         _sound = try values.decode([UTMQemuConfigurationSound].self, forKey: .sound)
+        if _system.target.isSharpBrainMachine {
+            // The SH6 platform only wires drives to its SD controllers
+            // (eMMC + microSD) and QEMU's SD model rejects read-only
+            // images, so normalize old configs once here instead of
+            // overriding the settings silently at argument generation.
+            // The normalized values are what the settings UI shows and
+            // what the next save writes.
+            for i in _drives.indices {
+                _drives[i].interface = .sd
+                _drives[i].isReadOnly = false
+            }
+        }
     }
     
     func encode(to encoder: Encoder) throws {

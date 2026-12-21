@@ -63,7 +63,15 @@ struct UTMQemuConfigurationSystem: Codable {
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         architecture = try values.decode(QEMUArchitecture.self, forKey: .architecture)
-        target = try values.decode(architecture.targetType, forKey: .target)
+        // PW-AJ1/PW-AJ2 used to be separate machine names for the same SH6
+        // platform; they are unified into pw-sh6, so read old configs as
+        // pw-sh6 (the next save writes pw-sh6).
+        let targetRawValue = try values.decode(String.self, forKey: .target)
+        let migratedTarget = ["pw-aj1", "pw-aj2", "sharp-brain"].contains(targetRawValue) ? "pw-sh6" : targetRawValue
+        guard let decodedTarget = architecture.targetType.init(rawValue: migratedTarget) else {
+            throw UTMConfigurationError.invalidConfigurationValue(targetRawValue)
+        }
+        target = decodedTarget
         do {
             cpu = try values.decode(architecture.cpuType, forKey: .cpu)
         } catch UTMConfigurationError.invalidConfigurationValue(let value) {
@@ -101,7 +109,8 @@ extension UTMQemuConfigurationSystem {
             architecture = arch
         }
         if let targetStr = oldConfig.systemTarget {
-            target = architecture.targetType.init(rawValue: targetStr) ?? architecture.targetType.default
+            let migratedTarget = ["pw-aj1", "pw-aj2", "sharp-brain"].contains(targetStr) ? "pw-sh6" : targetStr
+            target = architecture.targetType.init(rawValue: migratedTarget) ?? architecture.targetType.default
         }
         if let cpuStr = oldConfig.systemCPU {
             cpu = architecture.cpuType.init(rawValue: cpuStr) ?? architecture.cpuType.default

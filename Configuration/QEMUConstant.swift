@@ -459,6 +459,7 @@ extension QEMUArchitecture {
             return false
         }
         #endif
+
     }
     
     var hasSecureBootSupport: Bool {
@@ -471,14 +472,12 @@ extension QEMUArchitecture {
 }
 
 extension QEMUTarget {
-    /// The SHARP Brain machines (i.MX28): no PCI bus, and the display, sound,
-    /// keyboard, touch and SD controllers are all built into the SoC, so UTM
-    /// must not add its usual PCI/USB/virtio devices for them.
+    /// The SHARP Brain SH6 platform (i.MX28): no PCI bus, and the display,
+    /// sound, keyboard, touch and SD controllers are all built into the SoC,
+    /// so UTM must not add its usual PCI/USB/virtio devices for it. Other
+    /// Brain lineages will add their machine names here when implemented.
     var isSharpBrainMachine: Bool {
-        switch self.rawValue {
-        case "pw-sh6", "pw-aj2", "pw-aj1": return true
-        default: return false
-        }
+        self.rawValue == "pw-sh6"
     }
 
     var hasUsbSupport: Bool {
@@ -526,6 +525,17 @@ extension QEMUArchitecture {
         case .x86_64: return false
         default: return true
         }
+    }
+}
+#endif
+
+#if os(iOS) && !WITH_QEMU_TCI
+/// This build only bundles the arm-softmmu QEMU framework, so only offer
+/// ARM machines in the wizard instead of letting other architectures fail
+/// at start. (Same treatment the SE/TCI build already had.)
+extension QEMUArchitecture {
+    var isHidden: Bool {
+        self != .arm
     }
 }
 #endif

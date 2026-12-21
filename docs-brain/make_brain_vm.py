@@ -7,7 +7,7 @@ the microSD index 1, which is how the Brain machines wire them.
 
 Example:
     ./make_brain_vm.py Brain.utm --emmc emmc.img --microsd microsd.img
-    ./make_brain_vm.py Brain.utm --target pw-aj2 --emmc emmc.img --serial
+    ./make_brain_vm.py Brain.utm --emmc emmc.img --serial
 
 With --template-only no images are copied and the bundle only contains
 config.plist plus an empty Data/ directory; drop emmc.img (and optionally
@@ -103,7 +103,8 @@ def main():
     parser.add_argument("--emmc", help="eMMC image to copy in as SD index 0")
     parser.add_argument("--microsd", help="microSD image to copy in as SD index 1")
     parser.add_argument("--target", default="pw-sh6",
-                        choices=["pw-sh6", "pw-aj2", "pw-aj1"])
+                        choices=["pw-sh6"],
+                        help="Brain machine (SH6 platform)")
     parser.add_argument("--name", default="SHARP Brain")
     parser.add_argument("--serial", action="store_true",
                         help="add a built-in terminal on the DUART")
