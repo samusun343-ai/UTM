@@ -216,7 +216,11 @@ static int defaultEntry(UTMProcess *self, int argc, const char *argv[], const ch
                 NSString *err = [NSString stringWithUTF8String:dlerror()];
                 [self processHasExited:-1 message:err];
             } else if (self.fatal || self.status) {
-                [self processHasExited:-1 message:nil];
+                // Include the exit status so an early QEMU exit (e.g. an
+                // argument or drive-image rejection in qemu_init) is not
+                // reported to the user as "(no message)".
+                NSString *message = [NSString stringWithFormat:@"QEMU exited early (status %d, fatal %d). Check the debug log for the QEMU error line.", self.status, self.fatal];
+                [self processHasExited:-1 message:message];
             } else {
                 [self processHasExited:0 message:nil];
             }
