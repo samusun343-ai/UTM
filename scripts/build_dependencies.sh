@@ -1240,8 +1240,37 @@ build_pkg_config
 build_qemu_dependencies
 build $QEMU_DIR --cross-prefix="" $QEMU_PLATFORM_BUILD_FLAGS $QEMU_DEBUG_FLAGS
 build_spice_client
-build_vulkan_drivers
-build_d3d_drivers
+# Brain PoC: the Brain display is a software LCDIF console; Vulkan
+# (kosmickrisp/MoltenVK) and D3D (dxmt/d3dmetal) drivers are not used.
+# The mesa host build also does not compile against Homebrew LLVM 23
+# (clc_helpers.cpp), so install empty placeholder libraries/frameworks
+# to satisfy the Xcode embed phases instead of building the drivers.
+mkdir -p "$PREFIX/share/vulkan/icd.d"
+for placeholder in vulkan_kosmickrisp dxmt-native d3dmetal-native; do
+    $CC -dynamiclib -x c /dev/null -o "$PREFIX/lib/lib$placeholder.dylib"
+done
+mkdir -p "$PREFIX/Frameworks/MoltenVK.framework"
+$CC -dynamiclib -x c /dev/null -o "$PREFIX/Frameworks/MoltenVK.framework/MoltenVK"
+cat > "$PREFIX/Frameworks/MoltenVK.framework/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleExecutable</key>
+    <string>MoltenVK</string>
+    <key>CFBundleIdentifier</key>
+    <string>org.khronos.MoltenVK</string>
+    <key>CFBundleName</key>
+    <string>MoltenVK</string>
+    <key>CFBundlePackageType</key>
+    <string>FMWK</string>
+    <key>CFBundleShortVersionString</key>
+    <string>0</string>
+    <key>CFBundleVersion</key>
+    <string>0</string>
+</dict>
+</plist>
+PLIST
 fixup_all
 remove_shared_gst_plugins # another hack...
 echo "${GREEN}All done!${NC}"
