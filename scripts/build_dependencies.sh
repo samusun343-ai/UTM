@@ -857,6 +857,25 @@ build_moltenvk() {
 build_mesa_host () {
     pushd "$BUILD_DIR/mesa.git"
 
+    # Full-config build: mesa at the pinned commit does not compile
+    # against Homebrew LLVM 23 (clang::driver::Driver::GetResourcesPath
+    # moved to clang::GetResourcesPath in LLVM 22, and
+    # TargetRegistry::lookupTarget takes a Triple in LLVM 23).
+    # Apply the same guards upstream mesa added, in place, so the
+    # Vulkan/D3D drivers build for real instead of being placeholdered.
+    python3 - <<'PYEOF'
+import pathlib
+p = pathlib.Path("src/compiler/clc/clc_helpers.cpp")
+t = p.read_text()
+t = t.replace(
+    "#if LLVM_VERSION_MAJOR >= 20\n      Driver::GetResourcesPath(std::string(clang_path));",
+    "#if LLVM_VERSION_MAJOR >= 22\n      clang::GetResourcesPath(std::string(clang_path));\n#elif LLVM_VERSION_MAJOR >= 20\n      Driver::GetResourcesPath(std::string(clang_path));")
+t = t.replace(
+    "auto target = TargetRegistry::lookupTarget(triple, error_msg);",
+    "#if LLVM_VERSION_MAJOR >= 23\n      auto target = TargetRegistry::lookupTarget(llvm::Triple(triple), error_msg);\n#else\n      auto target = TargetRegistry::lookupTarget(triple, error_msg);\n#endif")
+p.write_text(t)
+PYEOF
+
     HOST_PATH="$(brew --prefix llvm)/bin:$CLEAN_PATH"
     env -i PATH="$HOST_PATH" meson host_build --prefix="$PREFIX/host" --buildtype=release \
         -Dllvm=enabled -Dstrip=true -Dopengl=false -Dgallium-drivers= -Dvulkan-drivers= -Dmesa-clc=enabled -Dinstall-mesa-clc=true
@@ -1240,37 +1259,8 @@ build_pkg_config
 build_qemu_dependencies
 build $QEMU_DIR --cross-prefix="" $QEMU_PLATFORM_BUILD_FLAGS $QEMU_DEBUG_FLAGS
 build_spice_client
-# Brain PoC: the Brain display is a software LCDIF console; Vulkan
-# (kosmickrisp/MoltenVK) and D3D (dxmt/d3dmetal) drivers are not used.
-# The mesa host build also does not compile against Homebrew LLVM 23
-# (clc_helpers.cpp), so install empty placeholder libraries/frameworks
-# to satisfy the Xcode embed phases instead of building the drivers.
-mkdir -p "$PREFIX/share/vulkan/icd.d"
-for placeholder in vulkan_kosmickrisp dxmt-native d3dmetal-native; do
-    $CC -dynamiclib -x c /dev/null -o "$PREFIX/lib/lib$placeholder.dylib"
-done
-mkdir -p "$PREFIX/Frameworks/MoltenVK.framework"
-$CC -dynamiclib -x c /dev/null -o "$PREFIX/Frameworks/MoltenVK.framework/MoltenVK"
-cat > "$PREFIX/Frameworks/MoltenVK.framework/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-    <key>CFBundleExecutable</key>
-    <string>MoltenVK</string>
-    <key>CFBundleIdentifier</key>
-    <string>org.khronos.MoltenVK</string>
-    <key>CFBundleName</key>
-    <string>MoltenVK</string>
-    <key>CFBundlePackageType</key>
-    <string>FMWK</string>
-    <key>CFBundleShortVersionString</key>
-    <string>0</string>
-    <key>CFBundleVersion</key>
-    <string>0</string>
-</dict>
-</plist>
-PLIST
+build_vulkan_drivers
+build_d3d_drivers
 fixup_all
 remove_shared_gst_plugins # another hack...
 echo "${GREEN}All done!${NC}"
