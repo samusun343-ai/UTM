@@ -33,7 +33,11 @@ struct VMDisplayHostedView: UIViewControllerRepresentable {
         }
         
         @MainActor var qemuInputLegacy: Bool {
-            vmConfig.input.usbBusSupport == .disabled
+            // Legacy input means a PS/2 relative mouse. Brain machines have
+            // USB disabled because the SoC has no USB bus for a tablet, but
+            // their built-in touch panel is an absolute pointer, so they
+            // must take the normal (absolute) touch path.
+            vmConfig.input.usbBusSupport == .disabled && !vmConfig.system.target.isSharpBrainMachine
         }
         
         @MainActor var qemuDisplayUpscaler: MTLSamplerMinMagFilter {

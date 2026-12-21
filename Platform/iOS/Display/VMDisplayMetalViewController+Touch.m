@@ -628,6 +628,13 @@ static CGRect CGRectClipToBounds(CGRect rect1, CGRect rect2) {
 }
 
 - (BOOL)switchMouseType:(VMMouseType)type {
+    if (self.delegate.qemuIsSharpBrainMachine) {
+        // The Brain touch panel is an absolute pointer and the machine has
+        // no relative mouse handler, so the global drag-cursor setting (and
+        // relative requests from indirect pointers) can never work here.
+        // Always use absolute positioning, with no host cursor to show.
+        type = VMMouseTypeAbsoluteHideCursor;
+    }
     BOOL shouldHideCursor = (type == VMMouseTypeAbsoluteHideCursor);
     BOOL shouldUseServerMouse = (type == VMMouseTypeRelative);
     self.vmDisplay.cursor.isInhibited = shouldHideCursor;
