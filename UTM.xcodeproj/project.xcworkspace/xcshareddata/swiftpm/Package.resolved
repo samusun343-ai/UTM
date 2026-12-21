@@ -16,7 +16,7 @@
       "location" : "https://github.com/utmapp/CocoaSpice.git",
       "state" : {
         "branch" : "main",
-        "revision" : "127033fa3e59cd49678f49ed54f8adfc060afb56"
+        "revision" : "e239fab0828ebafc3a5a973fa84039400d7ac703"
       }
     },
     {
@@ -49,10 +49,10 @@
     {
       "identity" : "qemukit",
       "kind" : "remoteSourceControl",
-      "location" : "https://github.com/utmapp/QEMUKit.git",
+      "location" : "https://github.com/samusun343-ai/QEMUKit.git",
       "state" : {
-        "branch" : "main",
-        "revision" : "589765abff27a8764d58b1a90999a204ac09881e"
+        "branch" : "brain-utf8",
+        "revision" : "d746f8407e5e5d720485b55d827675ac775fadfe"
       }
     },
     {

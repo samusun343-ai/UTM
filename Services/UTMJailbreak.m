@@ -251,6 +251,66 @@ bool jb_has_jit_entitlement(void) {
 #endif
 }
 
+// Probe whether this process can actually allocate a split W^X JIT buffer,
+// mirroring alloc_code_gen_buffer_splitwx_vmremap() in QEMU's tcg/region.c
+// (anonymous mapping + mach_vm_remap mirror + RX mprotect) without executing
+// anything from it. The entitlement check above only reads our own binary's
+// (fake) signature, so under LiveContainer it can claim JIT while the host
+// process has none; this probe asks the kernel instead. Returns true when
+// JIT is not required (SE/macOS/simulator builds).
+#if !TARGET_OS_OSX && defined(WITH_JIT) && !TARGET_OS_SIMULATOR
+extern kern_return_t mach_vm_remap(vm_map_t target_task,
+                                   mach_vm_address_t *target_address,
+                                   mach_vm_size_t size,
+                                   mach_vm_offset_t mask,
+                                   int flags,
+                                   vm_map_t src_task,
+                                   mach_vm_address_t src_address,
+                                   boolean_t copy,
+                                   vm_prot_t *cur_protection,
+                                   vm_prot_t *max_protection,
+                                   vm_inherit_t inheritance);
+#endif
+
+bool jb_can_allocate_jit(void) {
+#if TARGET_OS_OSX || !defined(WITH_JIT) || TARGET_OS_SIMULATOR
+    return true;
+#else
+    const size_t size = 1024 * 1024;
+    int orig_prot = PROT_READ | PROT_WRITE;
+    if (@available(iOS 26, visionOS 26, *)) {
+        // iOS 26 with TXM requires the RX-first workaround QEMU uses
+        orig_prot = PROT_READ | PROT_EXEC;
+    }
+    void *buf_rw = mmap(NULL, size, orig_prot, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (buf_rw == MAP_FAILED) {
+        return false;
+    }
+    mach_vm_address_t buf_rx = 0;
+    vm_prot_t cur_prot, max_prot;
+    kern_return_t ret = mach_vm_remap(mach_task_self(),
+                                      &buf_rx,
+                                      size,
+                                      0,
+                                      VM_FLAGS_ANYWHERE,
+                                      mach_task_self(),
+                                      (mach_vm_address_t)buf_rw,
+                                      false,
+                                      &cur_prot,
+                                      &max_prot,
+                                      VM_INHERIT_NONE);
+    if (ret != KERN_SUCCESS) {
+        munmap(buf_rw, size);
+        return false;
+    }
+    bool ok = mprotect((void *)buf_rx, size, PROT_READ | PROT_EXEC) == 0;
+    munmap((void *)buf_rx, size);
+    munmap(buf_rw, size);
+    return ok;
+#endif
+}
+
+
 #if TARGET_OS_OSX
 @import Security;
 
