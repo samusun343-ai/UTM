@@ -956,11 +956,19 @@ extension UTMQemuVirtualMachine {
             return
         }
         do {
-            let index = try await monitor.mouseIndex(forAbsolute: tablet)
-            guard index > -1 else {
-                return
+            if !(await config.system.target.isSharpBrainMachine) {
+                let index = try await monitor.mouseIndex(forAbsolute: tablet)
+                guard index > -1 else {
+                    return
+                }
+                try await monitor.mouseSelect(index)
             }
-            try await monitor.mouseSelect(index)
+            // Brain machines already activate the LRADC touch panel as the
+            // current pointer in QEMU. query-mice also lists the SX8650 as
+            // an absolute pointer (first in the returned list), so the
+            // generic mouseSelect above would move input to the SX8650 and
+            // starve the panel the guest actually reads. Only the SPICE
+            // mouse mode needs switching for Brain.
             ioService?.primaryInput?.requestMouseMode(!tablet)
         } catch {
             logger.error("Error changing mouse mode: \(error)")
