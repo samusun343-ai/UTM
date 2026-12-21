@@ -115,8 +115,17 @@ extension VMWindowState {
     mutating func resizeDisplayToFit(_ display: CSDisplay, size: CGSize = .zero) {
         let viewSize = displayViewSize
         let displaySize = size == .zero ? display.displaySize : size
+        // A zero view/display size here used to persist a 0 or infinite
+        // scale, leaving a black or single-pixel display on restore.
+        guard viewSize.width > 0, viewSize.height > 0,
+              displaySize.width > 0, displaySize.height > 0 else {
+            return
+        }
         let scaled = CGSize(width: viewSize.width / displaySize.width, height: viewSize.height / displaySize.height)
         let viewportScale = min(scaled.width, scaled.height)
+        guard viewportScale.isFinite, viewportScale > 0 else {
+            return
+        }
         // persist this change in viewState
         displayScale = viewportScale
         displayOrigin = .zero
@@ -178,11 +187,13 @@ extension VMWindowState {
             return
         }
         let window = registryEntry.windowSettings[id] ?? UTMRegistryEntry.Window()
-        displayScale = window.scale
+        // Do not restore a persisted scale/origin that cannot show the
+        // guest (0, infinite, or far off-screen from an earlier session).
+        displayScale = (window.scale.isFinite && window.scale >= 0.05 && window.scale <= 20) ? window.scale : 1.0
         #if os(visionOS)
         isDisplayZoomLocked = true
         #else
-        displayOrigin = window.origin
+        displayOrigin = (window.origin.x.isFinite && window.origin.y.isFinite) ? window.origin : .zero
         isDisplayZoomLocked = window.isDisplayZoomLocked
         isKeyboardRequested = window.isKeyboardVisible
         #endif
