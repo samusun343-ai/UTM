@@ -715,6 +715,7 @@ build_angle () {
                                          WEBCORE_LIBRARY_DIR="/usr/local/lib" \
                                          NORMAL_UMBRELLA_FRAMEWORKS_DIR="" \
                                          CODE_SIGNING_ALLOWED=NO \
+                                         OTHER_CPLUSPLUSFLAGS="$(inherited) -Wno-error=unnecessary-virtual-specifier" \
                                          IPHONEOS_DEPLOYMENT_TARGET="$IOS_SDKMINVER" \
                                          MACOSX_DEPLOYMENT_TARGET="$MAC_SDKMINVER" \
                                          XROS_DEPLOYMENT_TARGET="$VISIONOS_SDKMINVER"

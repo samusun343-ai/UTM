@@ -38,8 +38,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BUILD_XCODE_PATH: ${{ vars.HOST_XCODE_PATH || '/Applications/Xcode_26.0.app' }}
-  RUNNER_IMAGE: macos-15
+  BUILD_XCODE_PATH: ${{ vars.HOST_XCODE_PATH || '/Applications/Xcode_26.6.app' }}
+  RUNNER_IMAGE: macos-26
   SEGMENT_DOWNLOAD_TIMEOUT_MINS: 60
 
 jobs:
